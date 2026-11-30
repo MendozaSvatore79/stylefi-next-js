@@ -58,6 +58,15 @@ Reservas para salones de belleza. Este repo es el front. El API vive en el repo 
   los enciende. Con pagos apagados, no ofrecer recargas ni guardar tarjetas: mostrar `AVISO_PAGOS`.
 - Las llaves de Stripe van solo en variables de entorno, nunca en el código.
 - No cambiar cobros ni encender pagos sin decisión explícita de producto.
+- RFC del negocio (decisión de producto de Eric, 2026-11-30):
+  - es **opcional**, para que cualquier salón pueda usar StyleHub;
+  - el pago con tarjeta o con saldo solo se ofrece en negocios **con RFC** (`has_rfc`). Sin RFC, la plataforma
+    retendría el 100% del IVA y el 20% de ISR (LIVA 18-J, LISR 113-A a 113-D);
+  - el **efectivo en el salón** está disponible para todos los negocios.
+- Antes de encender pagos (pendiente):
+  - contador: retenciones 2026, CFDI de retenciones y la obligación de informar al SAT aun con pago en efectivo;
+  - abogado de fintech: el saldo prepagado y que StyleHub pague a los negocios por CLABE (Ley Fintech, agregadores);
+  - validar el RFC contra el nombre del negocio, no solo su formato.
 
 ## Datos y API
 - En el navegador: `api(ruta, init)` de `lib/api.ts` (agrega la sesión y la URL del backend).
