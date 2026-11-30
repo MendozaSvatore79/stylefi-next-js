@@ -51,11 +51,13 @@ Reservas para salones de belleza. Este repo es el front. El API vive en el repo 
 - El idioma se guarda en el navegador (`lib/idioma-guardado.ts`). El servidor siempre usa el idioma por omisión.
 
 ## Pagos
-- Pagos en línea con Stripe **encendidos** (decisión de producto de Eric, 2026-11-30): recargas y tarjetas.
-- `pagosEnLineaDe()` da verdadero si hay `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`; si no, usa `pagosEnLinea` de
-  `GET /client/payment-methods`. Con pagos apagados, no ofrecer recargas ni guardar tarjetas: mostrar `AVISO_PAGOS`.
+- Pagos en línea **apagados en producción** hasta tener clientes reales (decisión de producto de Eric,
+  2026-11-30). Se paga en el salón.
+- Solo el backend los enciende: avisa con `pagosEnLinea` en `GET /client/payment-methods` (verdadero solo con
+  `STRIPE_SECRET_KEY` en el servidor) y el front lo lee con `pagosEnLineaDe()`. La llave pública del front no
+  los enciende. Con pagos apagados, no ofrecer recargas ni guardar tarjetas: mostrar `AVISO_PAGOS`.
 - Las llaves de Stripe van solo en variables de entorno, nunca en el código.
-- No cambiar cobros ni apagar o encender pagos sin decisión explícita de producto.
+- No cambiar cobros ni encender pagos sin decisión explícita de producto.
 
 ## Datos y API
 - En el navegador: `api(ruta, init)` de `lib/api.ts` (agrega la sesión y la URL del backend).
