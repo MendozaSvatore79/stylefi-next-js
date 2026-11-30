@@ -47,6 +47,20 @@ describe("formulario de completar registro", () => {
     }
   });
 
+  it("la ayuda del RFC y el aviso del SAT salen de la tabla ES/EN y van ligados al campo", () => {
+    // 0ff3809 los dejó fijos en español: en inglés se mostraban en español
+    for (const clave of ["rfcOpcional", "rfcEjemplo", "avisoSat", "avisoSatTexto"]) {
+      expect(fuente.match(new RegExp(`\\b${clave}:\\s*"`, "g")), clave).toHaveLength(2);
+    }
+    const rfc = inputs.find((i) => i.includes('cambiar("rfc")')) ?? "";
+    expect(rfc).toContain("placeholder={t.rfcEjemplo}");
+    expect(rfc).toContain("aria-describedby={`${id}-rfc-ayuda ${id}-rfc-sat`}");
+    expect(fuente).toContain("<strong>{t.avisoSat}</strong> {t.avisoSatTexto}");
+    // Fuera de la tabla no queda el texto del aviso ni el ejemplo
+    const jsx = fuente.slice(fuente.indexOf("export default function"));
+    expect(jsx).not.toMatch(/Aviso legal|Si no registras tu RFC|Ej\. ABC/);
+  });
+
   it("Nombre(s) (firstName) va antes —a la izquierda— que Apellido(s) (lastName)", () => {
     const orden = inputs.map((i) => i.match(/cambiar\("(\w+)"\)/)?.[1]);
     expect(orden.indexOf("firstName")).toBe(0);
