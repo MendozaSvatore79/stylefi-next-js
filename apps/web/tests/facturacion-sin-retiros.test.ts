@@ -60,3 +60,10 @@ describe("RFC opcional en Perfil", () => {
     for (const rfc of ["AB210514XY9", "ABCDE210514XY9", "ABC21O514XY9", "ABC210514XY", "ABC210514XY90", "abc210514xy9"]) expect(valido.test(rfc), rfc).toBe(false);
   });
 });
+
+describe("Panel del negocio sin aviso de pagos bloqueados por RFC", () => {
+  it("no dice que sin RFC se bloquean los pagos con Stripe ni los retiros (con pagos apagados, es falso para todos)", () => {
+    const panel = readFileSync(path.resolve(import.meta.dirname, "../app/(con-sesion)/dashboard/negocio/page.tsx"), "utf8");
+    expect(panel).not.toMatch(/hasRfc|data-aviso-rfc|Stripe|CLABE|retir|withdraw/i);
+  });
+});
