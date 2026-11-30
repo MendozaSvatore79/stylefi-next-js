@@ -21,6 +21,11 @@ const textos = {
     apellidos: "Apellido(s)",
     nombreNegocio: "Nombre del negocio",
     rfc: "RFC",
+    rfcOpcional: "Opcional al registrarte.",
+    rfcEjemplo: "Ej. ABC210514XY9",
+    avisoSat: "Aviso legal (SAT):",
+    avisoSatTexto:
+      "Si no registras tu RFC ahora, tus clientes solo podrán pagarte en efectivo en sucursal (el pago en línea con Stripe estará inhabilitado) y no podrás retirar ganancias por CLABE bancaria hasta que registres tu RFC en Configuración.",
     zonaHoraria: "Por ahora STYLEHUB funciona con la hora del centro de México (Ciudad de México): tus horarios y citas se muestran en esa hora.",
     telefono: "Teléfono",
     continuar: "Continuar",
@@ -41,6 +46,11 @@ const textos = {
     apellidos: "Last name(s)",
     nombreNegocio: "Business name",
     rfc: "Tax ID (RFC)",
+    rfcOpcional: "Optional when you sign up.",
+    rfcEjemplo: "E.g. ABC210514XY9",
+    avisoSat: "Legal notice (SAT):",
+    avisoSatTexto:
+      "If you don't register your RFC now, your clients can only pay you in cash at the branch (online payment with Stripe will be disabled) and you won't be able to withdraw earnings by bank CLABE until you register your RFC in Settings.",
     zonaHoraria: "For now STYLEHUB uses central Mexico time (Mexico City): your hours and appointments are shown in that time.",
     telefono: "Phone",
     continuar: "Continue",
@@ -158,10 +168,12 @@ export default function CompletarRegistro({
                   <input id={`${id}-negocio`} className={campo} placeholder={t.nombreNegocio} value={datos.businessName} onChange={cambiar("businessName")} required maxLength={LIMITES.nombreLegal} autoComplete="organization" />
                 </div>
                 <div>
-                  <label htmlFor={`${id}-rfc`} className={etiqueta}>{t.rfc} (opcional al registrarte)</label>
-                  <input id={`${id}-rfc`} className={campo} placeholder="Ej. ABC210514XY9 (Opcional)" value={datos.rfc} onChange={cambiar("rfc")} maxLength={13} />
-                  <p className="mt-1.5 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
-                    <strong>Aviso legal (SAT):</strong> Si no registras tu RFC ahora, tus clientes solo podrán pagarte en efectivo en sucursal (el pago en línea con Stripe estará inhabilitado) y no podrás retirar ganancias por CLABE bancaria hasta que registres tu RFC en Configuración.
+                  <label htmlFor={`${id}-rfc`} className={etiqueta}>{t.rfc}</label>
+                  <input id={`${id}-rfc`} className={campo} placeholder={t.rfcEjemplo} value={datos.rfc} onChange={cambiar("rfc")} maxLength={13} aria-describedby={`${id}-rfc-ayuda ${id}-rfc-sat`} />
+                  {/* El "opcional" va como ayuda ligada al campo, no dentro de la etiqueta (y en ES/EN; antes fijo en español) */}
+                  <p id={`${id}-rfc-ayuda`} className="mt-1 text-xs text-slate-500">{t.rfcOpcional}</p>
+                  <p id={`${id}-rfc-sat`} className="mt-1.5 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+                    <strong>{t.avisoSat}</strong> {t.avisoSatTexto}
                   </p>
                 </div>
                 {/* Decisión de producto (2026-11-20): una sola zona horaria por ahora */}
