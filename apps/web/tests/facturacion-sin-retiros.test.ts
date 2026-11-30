@@ -41,7 +41,15 @@ describe("RFC opcional en Perfil", () => {
   it("se envía en mayúsculas, vacío como null, y se valida antes de enviar", () => {
     expect(codigo).toContain("const rfc = form.rfc.trim().toUpperCase();");
     expect(codigo).toContain("rfc: rfc || null,");
-    expect(codigo).toContain("rfc && !RFC_VALIDO.test(rfc) ? T.rfcInvalido[language] : null,");
+    // La validación es parte del primerError que corta el envío antes de llamar al API
+    const envio = codigo.slice(codigo.indexOf("const handleSubmit"), codigo.indexOf('api("/api/business/profile", {\n        method: "PUT"'));
+    expect(envio).toMatch(/const errorDeCampos = primerError\([\s\S]*rfc && !RFC_VALIDO\.test\(rfc\) \? T\.rfcInvalido\[language\] : null,\s*\);/);
+    expect(envio).toMatch(/if \(errorDeCampos\) \{[\s\S]*?return;\s*\}/);
+  });
+
+  it("tras guardar, el formulario muestra el RFC como se guardó", () => {
+    const exito = codigo.slice(codigo.indexOf("T.noSeGuardoPerfil[language]);"), codigo.indexOf("T.perfilActualizado[language]"));
+    expect(exito).toContain("setForm((current) => ({ ...current, rfc }));");
   });
 
   it("RFC_VALIDO acepta persona moral (12) y física (13), y rechaza lo demás", () => {

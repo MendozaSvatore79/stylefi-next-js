@@ -181,6 +181,8 @@ export default function NegocioConfiguracionPage() {
       if (!response.ok) {
         throw new Error(payload.error ?? T.noSeGuardoPerfil[language]);
       }
+      // En pantalla queda lo que se guardó (sin espacios y en mayúsculas)
+      setForm((current) => ({ ...current, rfc }));
 
       showToast({
         type: "success",
