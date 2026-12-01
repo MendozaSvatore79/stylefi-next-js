@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, CalendarCheck2, Check, CreditCard, Store } from "lucide-react";
+import { ArrowRight, CalendarCheck2, Check, Store } from "lucide-react";
 
 import PlatformOnboardingModal from "@/components/platform-onboarding-modal";
 import { EmptyState, ErrorState, PageHeader, SkeletonBlock, StatCard } from "@/components/ui/estado-interfaz";
@@ -10,7 +10,7 @@ import { useToast } from "@/components/toast";
 import { colorEstado, etiquetaEstado, fechaHoraCita } from "@stylefi/shared";
 import { useLanguage } from "@/lib/language-context";
 import { api } from "@/lib/api";
-import { AVISO_PAGOS, pagosEnLineaDe } from "@/lib/pagos-en-linea";
+import { AVISO_PAGOS } from "@/lib/pagos-en-linea";
 
 type Appointment = {
   id: string;
@@ -18,12 +18,6 @@ type Appointment = {
   scheduled_at: string;
   status: string;
   total_amount: string;
-};
-
-type PaymentMethod = {
-  id: string;
-  provider: string;
-  is_default: boolean;
 };
 
 const TEXTOS = {
@@ -48,8 +42,6 @@ export default function ClienteDashboardPage() {
   const { showToast } = useToast();
   const copy = TEXTOS[language];
   const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const [methods, setMethods] = useState<PaymentMethod[]>([]);
-  const [pagosEnLinea, setPagosEnLinea] = useState<boolean | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
@@ -58,25 +50,18 @@ export default function ClienteDashboardPage() {
     setIsLoading(true);
     setHasError(false);
     try {
-      const [appointmentsResponse, methodsResponse, onboardingResponse] = await Promise.all([
+      const [appointmentsResponse, onboardingResponse] = await Promise.all([
         api("/api/client/appointments", { cache: "no-store" }),
-        api("/api/client/payment-methods", { cache: "no-store" }),
         api("/api/onboarding", { cache: "no-store" }),
       ]);
 
-      if (!appointmentsResponse.ok && !methodsResponse.ok) {
+      if (!appointmentsResponse.ok) {
         setHasError(true);
       }
 
       if (appointmentsResponse.ok) {
         const payload = (await appointmentsResponse.json()) as { appointments: Appointment[] };
         setAppointments(payload.appointments ?? []);
-      }
-
-      if (methodsResponse.ok) {
-        const payload = (await methodsResponse.json()) as { methods: PaymentMethod[]; pagosEnLinea?: unknown };
-        setMethods(payload.methods ?? []);
-        setPagosEnLinea(pagosEnLineaDe(payload));
       }
 
       if (onboardingResponse.ok) {
@@ -94,27 +79,20 @@ export default function ClienteDashboardPage() {
     let active = true;
     void (async () => {
       try {
-        const [appointmentsResponse, methodsResponse, onboardingResponse] = await Promise.all([
+        const [appointmentsResponse, onboardingResponse] = await Promise.all([
           api("/api/client/appointments", { cache: "no-store" }),
-          api("/api/client/payment-methods", { cache: "no-store" }),
           api("/api/onboarding", { cache: "no-store" }),
         ]);
 
         if (!active) return;
 
-        if (!appointmentsResponse.ok && !methodsResponse.ok) {
+        if (!appointmentsResponse.ok) {
           setHasError(true);
         }
 
         if (appointmentsResponse.ok) {
           const payload = (await appointmentsResponse.json()) as { appointments: Appointment[] };
           setAppointments(payload.appointments ?? []);
-        }
-
-        if (methodsResponse.ok) {
-          const payload = (await methodsResponse.json()) as { methods: PaymentMethod[]; pagosEnLinea?: unknown };
-          setMethods(payload.methods ?? []);
-          setPagosEnLinea(pagosEnLineaDe(payload));
         }
 
         if (onboardingResponse.ok) {
@@ -156,12 +134,9 @@ export default function ClienteDashboardPage() {
       appointments: appointments.length,
       pending,
       confirmed,
-      methods: methods.length,
       spent,
     };
-  }, [appointments, methods]);
-
-  const defaultMethod = methods.find((item) => item.is_default);
+  }, [appointments]);
 
   return (
     <section className="space-y-6">
@@ -190,13 +165,10 @@ export default function ClienteDashboardPage() {
 
       {hasError ? <ErrorState title={copy.errorCarga} onRetry={() => void loadOverview()} /> : null}
 
-      <div className={`grid gap-4 sm:grid-cols-2 ${pagosEnLinea ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label={t("dashboard.client.totalAppointments")} value={totals.appointments} loading={isLoading} />
         <StatCard label={t("dashboard.client.pending")} value={totals.pending} loading={isLoading} />
         <StatCard label={t("dashboard.client.confirmed")} value={totals.confirmed} loading={isLoading} />
-        {pagosEnLinea ? (
-          <StatCard label={t("dashboard.client.methods")} value={totals.methods} loading={isLoading} />
-        ) : null}
         <StatCard label={t("dashboard.client.spent")} value={`$${totals.spent.toFixed(2)}`} accent loading={isLoading} />
       </div>
 
@@ -295,42 +267,10 @@ export default function ClienteDashboardPage() {
         </div>
 
         <div className="space-y-6">
-          {pagosEnLinea === false ? (
-            <article role="status" className="rounded-xl border border-amber-200 bg-amber-50/70 p-5 text-sm leading-6 text-amber-900">
-              {AVISO_PAGOS[language === "en" ? "en" : "es"]}
-            </article>
-          ) : null}
-
-          {pagosEnLinea ? (
-            <>
-              <article className="rounded-xl border border-zinc-800 bg-zinc-900 p-6 text-white">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-medium text-zinc-400">{t("dashboard.client.activeMethod")}</p>
-                  <CreditCard className="size-4 text-zinc-400" strokeWidth={1.5} aria-hidden="true" />
-                </div>
-                <h3 className="mt-1 text-lg font-medium text-white">{t("dashboard.client.fastPay")}</h3>
-
-                {defaultMethod ? (
-                  <div className="mt-5 rounded-lg border border-white/10 bg-white/[0.04] p-3.5">
-                    <p className="text-xs text-zinc-400">{t("dashboard.client.methodType")}</p>
-                    <p className="mt-1 font-mono text-sm font-medium text-white">{defaultMethod.provider}</p>
-                  </div>
-                ) : (
-                  <div className="mt-5 rounded-lg border border-dashed border-white/20 p-4 text-center">
-                    <p className="text-xs text-zinc-300">{t("dashboard.client.noMethod")}</p>
-                  </div>
-                )}
-              </article>
-
-              <article className="rounded-xl border border-zinc-200/85 bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
-                <p className="text-xs font-medium text-zinc-500">{t("dashboard.client.savedMethods")}</p>
-                <p className="mt-2 font-mono text-3xl font-medium text-zinc-900 tabular-nums">{totals.methods}</p>
-                <p className="mt-2 text-xs leading-5 text-zinc-500">
-                  {totals.methods > 0 ? t("dashboard.client.methodsActive") : t("dashboard.client.noMethodDesc")}
-                </p>
-              </article>
-            </>
-          ) : null}
+          {/* Las citas se pagan en el salón: sin monedero ni tarjetas guardadas (decisión del 2026-12-01) */}
+          <article role="status" className="rounded-xl border border-amber-200 bg-amber-50/70 p-5 text-sm leading-6 text-amber-900">
+            {AVISO_PAGOS[language === "en" ? "en" : "es"]}
+          </article>
 
           <article className="rounded-xl border border-zinc-200/85 bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
             <p className="text-sm font-medium text-zinc-900">{t("dashboard.client.steps")}</p>

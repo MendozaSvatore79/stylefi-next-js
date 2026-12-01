@@ -58,7 +58,7 @@ export default function TermsOfServicePage() {
                 Puedes cancelar o cambiar tu cita desde «Mis citas» hasta 2 horas antes de la hora reservada. Después de ese plazo, comunícate directamente con el negocio. El negocio también puede cancelar una cita; en ese caso te avisamos por correo.
               </p>
               <p>
-                Si pagaste con tu monedero y la cita se cancela, te devolvemos el importe completo al monedero. Las citas pagadas en efectivo se pagan en el establecimiento.
+                Las citas se pagan en el establecimiento. Si se cancela una cita que pagaste antes con tu monedero, te devolvemos el importe completo al monedero.
               </p>
               <p>
                 Los horarios se muestran en la hora del centro de México (Ciudad de México).

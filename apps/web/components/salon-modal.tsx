@@ -12,7 +12,6 @@ import { api, urlArchivo } from "@/lib/api";
 import { useBloquearScrollDeFondo } from "@/lib/bloquear-scroll";
 import { horarioAnterior, leerHorario, resumenHorario } from "@/lib/horario";
 import { useLanguage } from "@/lib/language-context";
-import { pagosEnLineaDe } from "@/lib/pagos-en-linea";
 import { useSesion } from "@/lib/sesion-cliente";
 
 type BusinessDetail = {
@@ -27,7 +26,6 @@ type BusinessDetail = {
   longitude: number | string | null;
   phone: string;
   image_url: string;
-  has_rfc?: boolean;
 };
 
 type Branch = {
@@ -87,7 +85,6 @@ const TEXTOS_MODAL = {
   ultimoPaso: { es: "Confirmación final", en: "Final confirmation" },
   principal: { es: "Principal", en: "Main" },
   volver: { es: "Volver", en: "Back" },
-  saldoConStripe: { es: "recargado con Stripe", en: "topped up via Stripe" },
   eligeHorario: {
     es: "Selecciona un horario disponible para elegir la forma de pago.",
     en: "Choose an available time slot to select a payment method.",
@@ -119,8 +116,6 @@ export default function SalonModal({
   const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
   const [services, setServices] = useState<Service[]>([]);
   const [stylists, setStylists] = useState<Stylist[]>([]);
-  const [walletBalance, setWalletBalance] = useState<number | null>(null);
-  const [pagosEnLinea, setPagosEnLinea] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"servicios" | "estilistas" | "ubicacion">("servicios");
   const [view, setView] = useState<"profile" | "booking">("profile");
@@ -137,7 +132,6 @@ export default function SalonModal({
     serviceId: "",
     scheduledAt: "",
     notes: "",
-    paymentProvider: "cash" as "cash" | "wallet",
     stylistId: "",
   });
 
@@ -184,16 +178,6 @@ export default function SalonModal({
             title: t("modal.salonProfile"),
             message: en ? "Could not load salon details." : "No pudimos cargar los detalles del salón.",
           });
-        }
-
-        const paymentMethodsRes = await api("/api/client/payment-methods", { cache: "no-store" });
-        if (active && paymentMethodsRes.ok) {
-          const paymentMethodsData = (await paymentMethodsRes.json()) as {
-            wallet?: { balance: string };
-            pagosEnLinea?: unknown;
-          };
-          setWalletBalance(paymentMethodsData.wallet ? Number(paymentMethodsData.wallet.balance) : null);
-          setPagosEnLinea(pagosEnLineaDe(paymentMethodsData));
         }
       } catch {
         if (active) {
@@ -261,14 +245,6 @@ export default function SalonModal({
       return;
     }
 
-    const sinCosto = Number(selectedService.price) === 0;
-    const pago = pagosEnLinea ? bookingForm.paymentProvider : "cash";
-
-    if (!sinCosto && pago === "wallet" && walletBalance !== null && walletBalance < Number(selectedService.price)) {
-      showToast({ type: "error", title: t("modal.insufficientBalance"), message: t("modal.insufficientBalanceText") });
-      return;
-    }
-
     setIsBooking(true);
     try {
       const response = await api("/api/client/appointments", {
@@ -279,7 +255,8 @@ export default function SalonModal({
           branchId: selectedBranchId,
           serviceId: selectedService.id,
           scheduledAt: bookingForm.scheduledAt,
-          paymentProvider: pago,
+          // Las citas nuevas solo se pagan en el salón (decisión del 2026-12-01)
+          paymentProvider: "cash",
           stylistId: bookingForm.stylistId || null,
           notes: bookingForm.notes || null,
         }),
@@ -727,63 +704,10 @@ export default function SalonModal({
                           <label className="text-xs font-medium text-zinc-600">{t("modal.payment")}</label>
                           <span className="text-xs text-zinc-400">{TEXTOS_MODAL.ultimoPaso[language]}</span>
                         </div>
-                        {pagosEnLinea ? (
-                          <>
-                            <div className="grid grid-cols-2 gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setBookingForm((current) => ({ ...current, paymentProvider: "cash" }))}
-                                className={`h-10 rounded-lg border px-3 text-xs font-medium transition-colors duration-150 ${
-                                  bookingForm.paymentProvider === "cash"
-                                    ? "border-zinc-900 bg-zinc-900 text-white"
-                                    : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
-                                }`}
-                              >
-                                {en ? "Cash at branch" : "Efectivo en sucursal"}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={business.has_rfc === false}
-                                onClick={() => {
-                                  if (business.has_rfc === false) return;
-                                  setBookingForm((current) => ({ ...current, paymentProvider: "wallet" }));
-                                }}
-                                className={`h-10 rounded-lg border px-3 text-xs font-medium transition-colors duration-150 ${
-                                  business.has_rfc === false
-                                    ? "cursor-not-allowed border-zinc-200 bg-zinc-100 text-zinc-400"
-                                    : bookingForm.paymentProvider === "wallet"
-                                      ? "border-[#b45309] bg-[#b45309] text-white"
-                                      : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
-                                }`}
-                              >
-                                {en ? "Wallet balance (Stripe)" : "Saldo en cuenta (Stripe)"}
-                              </button>
-                            </div>
-                            {business.has_rfc === false ? (
-                              <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs leading-5 text-amber-900">
-                                <strong className="font-medium">{en ? "Tax notice (SAT):" : "Aviso legal (SAT):"}</strong>{" "}
-                                {en
-                                  ? "This business has not registered its tax ID (RFC) yet. Online payments are disabled; only cash payment at the branch is allowed."
-                                  : "Este negocio aún no registra su RFC en Stylehub. Por cumplimiento fiscal, el pago en línea está inhabilitado; solo se acepta efectivo en sucursal."}
-                              </p>
-                            ) : bookingForm.paymentProvider === "wallet" ? (
-                              <p className="mt-2 font-mono text-xs text-zinc-600 tabular-nums">
-                                {walletBalance !== null
-                                  ? `${t("modal.availableBalance")} $${walletBalance.toFixed(2)} MXN (${TEXTOS_MODAL.saldoConStripe[language]})`
-                                  : t("modal.noBalance")}
-                              </p>
-                            ) : (
-                              <p className="mt-2 text-xs text-zinc-500">{t("modal.payAtSalon")}</p>
-                            )}
-                          </>
-                        ) : (
-                          <>
-                            <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm font-medium text-zinc-900">
-                              {t("modal.cashLocal")}
-                            </p>
-                            <p className="mt-1.5 text-xs text-zinc-500">{t("modal.payAtSalon")}</p>
-                          </>
-                        )}
+                        <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm font-medium text-zinc-900">
+                          {t("modal.cashLocal")}
+                        </p>
+                        <p className="mt-1.5 text-xs text-zinc-500">{t("modal.payAtSalon")}</p>
                       </>
                     ) : (
                       <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50/60 px-4 py-4 text-center">

@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { CalendarCheck2, LayoutDashboard, Settings2, Store, WalletCards } from "lucide-react";
+import { CalendarCheck2, LayoutDashboard, Settings2, Store } from "lucide-react";
 
 import AvisoModulo from "@/components/aviso-modulo";
 import DashboardShell, { type ElementoMenuPanel } from "@/components/dashboard-shell";
@@ -23,7 +23,6 @@ const MENU_ITEMS: ElementoMenuPanel[] = [
   { href: "/dashboard/cliente", labelKey: "nav.dashboard.client", icon: LayoutDashboard },
   { href: "/dashboard/cliente/salones", labelKey: "nav.salons", icon: Store },
   { href: "/dashboard/cliente/citas", labelKey: "nav.appointments", icon: CalendarCheck2 },
-  { href: "/dashboard/cliente/pagos", labelKey: "nav.payments", icon: WalletCards },
   { href: "/dashboard/cliente/configuracion", labelKey: "nav.settings", icon: Settings2 },
 ];
 

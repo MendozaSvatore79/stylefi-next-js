@@ -12,27 +12,31 @@ const valor = (clave: string, bloque: "es" | "en") => {
   return idioma.slice(inicio, fin).match(new RegExp(`"${clave.replace(/\./g, "\\.")}": "([^"]*)"`))?.[1] ?? "";
 };
 
-describe("nada que prometa pagar con tarjeta mientras los pagos en línea están apagados", () => {
-  it("el resumen del cliente lee pagosEnLinea del backend", () => {
-    expect(panelCliente).toContain("setPagosEnLinea(pagosEnLineaDe(payload));");
+describe("nada que prometa pagar con tarjeta ni con saldo: las citas se pagan en el salón", () => {
+  it("el resumen del cliente ya no pide métodos de pago ni muestra tarjetas o su contador", () => {
+    expect(panelCliente).not.toContain("/api/client/payment-methods");
+    expect(panelCliente).not.toMatch(/dashboard\.client\.(methods|activeMethod|savedMethods)/);
   });
 
-  it("las tarjetas de método de pago y el contador de métodos solo salen con pagos en línea", () => {
-    expect(panelCliente).toMatch(/\{pagosEnLinea \? \(\s*<StatCard\s+label=\{t\("dashboard\.client\.methods"\)\}/);
-    expect(panelCliente).toMatch(/\{pagosEnLinea \? \(\s*<>[\s\S]*dashboard\.client\.activeMethod[\s\S]*dashboard\.client\.savedMethods[\s\S]*<\/>\s*\) : null\}/);
+  it("el aviso de pago en el salón sale siempre, sin depender de pagosEnLinea", () => {
+    expect(panelCliente).toContain("AVISO_PAGOS[");
+    expect(panelCliente).not.toContain("pagosEnLinea");
   });
 
-  it("con pagos apagados se muestra el aviso de pago en el salón", () => {
-    expect(panelCliente).toMatch(/\{pagosEnLinea === false \? \([\s\S]{0,300}AVISO_PAGOS\[/);
-  });
-
-  it.each(["tip.client.body", "dashboard.client.step2", "onboarding.client.step3.title", "onboarding.client.step3.desc", "onboarding.client.step4.desc"])(
-    "%s no habla de tarjetas, Stripe ni métodos guardados (ES y EN)",
+  it.each([
+    "tip.client.body",
+    "dashboard.client.step2",
+    "onboarding.client.step2.desc",
+    "onboarding.client.step3.title",
+    "onboarding.client.step3.desc",
+    "onboarding.client.step4.desc",
+  ])(
+    "%s no habla de tarjetas, Stripe, métodos guardados ni saldo (ES y EN)",
     (clave) => {
       for (const bloque of ["es", "en"] as const) {
         const texto = valor(clave, bloque);
         expect(texto.length).toBeGreaterThan(5);
-        expect(texto).not.toMatch(/tarjeta|Stripe|\bcard\b|método|method|wallet/i);
+        expect(texto).not.toMatch(/tarjeta|Stripe|\bcard\b|método|method|wallet|saldo|monedero|balance/i);
       }
     },
   );

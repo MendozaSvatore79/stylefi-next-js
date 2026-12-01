@@ -21,7 +21,6 @@ import { useToast } from "@/components/toast";
 import { colorEstado, esDelHistorial, etiquetaEstado, fechaHoraCita, fechaLocal, puedeModificarCliente } from "@stylefi/shared";
 import { api } from "@/lib/api";
 import { useLanguage } from "@/lib/language-context";
-import { pagosEnLineaDe } from "@/lib/pagos-en-linea";
 import { esReservable } from "@/lib/salon-reservable";
 import {
   estilistasParaElServicio,
@@ -39,11 +38,6 @@ type Business = {
   last_name: string | null;
   salon_name: string | null;
   reservable?: boolean;
-  has_rfc?: boolean;
-};
-
-type Wallet = {
-  balance: string;
 };
 
 type Appointment = {
@@ -99,8 +93,6 @@ export default function ClienteCitasPage() {
   const searchParams = useSearchParams();
 
   const [businesses, setBusinesses] = useState<Business[]>([]);
-  const [wallet, setWallet] = useState<Wallet | null>(null);
-  const [pagosEnLinea, setPagosEnLinea] = useState(false);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [stylists, setStylists] = useState<Stylist[]>([]);
@@ -124,7 +116,6 @@ export default function ClienteCitasPage() {
     stylistId: "",
     scheduledAt: "",
     totalAmount: "",
-    paymentProvider: "cash" as "cash" | "wallet",
     notes: "",
   });
 
@@ -132,21 +123,14 @@ export default function ClienteCitasPage() {
 
   const loadData = useCallback(async () => {
     try {
-      const [businessesResponse, methodsResponse, appointmentsResponse] = await Promise.all([
+      const [businessesResponse, appointmentsResponse] = await Promise.all([
         api("/api/businesses", { cache: "no-store" }),
-        api("/api/client/payment-methods", { cache: "no-store" }),
         api("/api/client/appointments", { cache: "no-store" }),
       ]);
 
       if (businessesResponse.ok) {
         const payload = (await businessesResponse.json()) as { businesses: Business[] };
         setBusinesses(payload.businesses ?? []);
-      }
-
-      if (methodsResponse.ok) {
-        const payload = (await methodsResponse.json()) as { wallet?: Wallet; pagosEnLinea?: unknown };
-        setWallet(payload.wallet ?? null);
-        setPagosEnLinea(pagosEnLineaDe(payload));
       }
 
       if (appointmentsResponse.ok) {
@@ -174,9 +158,8 @@ export default function ClienteCitasPage() {
     let active = true;
     void (async () => {
       try {
-        const [businessesResponse, methodsResponse, appointmentsResponse] = await Promise.all([
+        const [businessesResponse, appointmentsResponse] = await Promise.all([
           api("/api/businesses", { cache: "no-store" }),
-          api("/api/client/payment-methods", { cache: "no-store" }),
           api("/api/client/appointments", { cache: "no-store" }),
         ]);
         if (!active) return;
@@ -184,11 +167,6 @@ export default function ClienteCitasPage() {
         if (businessesResponse.ok) {
           const payload = (await businessesResponse.json()) as { businesses: Business[] };
           setBusinesses(payload.businesses ?? []);
-        }
-        if (methodsResponse.ok) {
-          const payload = (await methodsResponse.json()) as { wallet?: Wallet; pagosEnLinea?: unknown };
-          setWallet(payload.wallet ?? null);
-          setPagosEnLinea(pagosEnLineaDe(payload));
         }
         if (appointmentsResponse.ok) {
           const payload = (await appointmentsResponse.json()) as { appointments: Appointment[] };
@@ -277,10 +255,6 @@ export default function ClienteCitasPage() {
     clearPastTitle: en ? "Past history cleared" : "Historial pasado limpiado",
     completeAppointment: en ? "Complete your booking" : "Completa tu cita",
     selectBusinessServiceDate: en ? "Select business, service, and date/time." : "Selecciona negocio, servicio y fecha/hora.",
-    insufficientBalance: en ? "Insufficient balance" : "Saldo insuficiente",
-    insufficientBalanceMsg: en
-      ? "You do not have enough balance to book this appointment with wallet."
-      : "No tienes saldo suficiente para agendar esta cita con tu monedero.",
     scheduled: en ? "Appointment scheduled" : "Cita agendada",
     scheduledMsg: en ? "Your booking was confirmed." : "La reserva quedó confirmada.",
     scheduleError: en ? "Could not schedule" : "No se pudo agendar",
@@ -446,12 +420,6 @@ export default function ClienteCitasPage() {
       return;
     }
 
-    const pago = pagosEnLinea ? form.paymentProvider : "cash";
-    if (pago === "wallet" && wallet && Number(wallet.balance) < Number(form.totalAmount)) {
-      showToast({ type: "error", title: copy.insufficientBalance, message: copy.insufficientBalanceMsg });
-      return;
-    }
-
     setIsSubmitting(true);
     try {
       const response = await api("/api/client/appointments", {
@@ -463,7 +431,8 @@ export default function ClienteCitasPage() {
           branchId: sucursalDelServicio(services, form.serviceId),
           stylistId: form.stylistId,
           scheduledAt: form.scheduledAt,
-          paymentProvider: pago,
+          // Las citas nuevas solo se pagan en el salón (decisión del 2026-12-01)
+          paymentProvider: "cash",
           notes: form.notes,
         }),
       });
@@ -479,7 +448,6 @@ export default function ClienteCitasPage() {
         stylistId: "",
         scheduledAt: "",
         totalAmount: "",
-        paymentProvider: "cash",
         notes: "",
       });
       await loadData();
@@ -494,8 +462,6 @@ export default function ClienteCitasPage() {
     }
   };
 
-  const selectedBiz = businesses.find((b) => b.id === form.businessUserId);
-  const sinRfc = selectedBiz?.has_rfc === false;
   const hasHistory = appointments.some((item) => esDelHistorial(item));
 
   return (
@@ -631,72 +597,12 @@ export default function ClienteCitasPage() {
 
             <div>
               <p className="mb-1.5 block text-xs font-medium text-zinc-600">{t("appointments.payment")}</p>
-              {pagosEnLinea ? (
-                <>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    <button
-                      type="button"
-                      onClick={() => setForm((current) => ({ ...current, paymentProvider: "cash" }))}
-                      className={`h-10 rounded-lg border px-3 text-xs font-medium transition-colors duration-150 ${
-                        form.paymentProvider === "cash"
-                          ? "border-zinc-900 bg-zinc-900 text-white"
-                          : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
-                      }`}
-                    >
-                      {en ? "Cash at branch" : "Efectivo en sucursal"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={sinRfc}
-                      onClick={() => {
-                        if (sinRfc) return;
-                        setForm((current) => ({ ...current, paymentProvider: "wallet" }));
-                      }}
-                      className={`h-10 rounded-lg border px-3 text-xs font-medium transition-colors duration-150 ${
-                        sinRfc
-                          ? "cursor-not-allowed border-zinc-200 bg-zinc-100 text-zinc-400"
-                          : form.paymentProvider === "wallet"
-                            ? "border-[#b45309] bg-[#b45309] text-white"
-                            : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
-                      }`}
-                    >
-                      {en ? "Wallet balance (Stripe)" : "Saldo en cuenta (Stripe)"}
-                    </button>
-                  </div>
-
-                  {sinRfc ? (
-                    <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs leading-5 text-amber-900">
-                      <strong className="font-medium">{en ? "Tax notice (SAT):" : "Aviso legal (SAT):"}</strong>{" "}
-                      {en
-                        ? "This business has not registered its tax ID (RFC) yet. Online payments are disabled for this salon; only cash at the branch is available."
-                        : "Este negocio aún no registra su RFC en Stylehub. Por cumplimiento fiscal, el pago en línea está inhabilitado; solo se acepta efectivo en sucursal."}
-                    </p>
-                  ) : form.paymentProvider === "wallet" ? (
-                    <p className="mt-2 font-mono text-xs text-zinc-600 tabular-nums">
-                      {wallet
-                        ? en
-                          ? `Available wallet balance: $${Number(wallet.balance).toFixed(2)} MXN`
-                          : `Saldo disponible: $${Number(wallet.balance).toFixed(2)} MXN`
-                        : en
-                          ? "We could not load your balance."
-                          : "No pudimos cargar tu saldo."}
-                    </p>
-                  ) : (
-                    <p className="mt-2 text-xs text-zinc-500">
-                      {en ? "You pay directly in cash at the branch when the service ends." : "Pagarás en efectivo en la sucursal al concluir el servicio."}
-                    </p>
-                  )}
-                </>
-              ) : (
-                <>
-                  <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm font-medium text-zinc-900">
-                    {t("appointments.cashLocal")}
-                  </p>
-                  <p className="mt-1.5 text-xs text-zinc-500">
-                    {en ? "You pay directly at the salon when your appointment ends." : "Pagarás directamente en el salón al finalizar tu cita."}
-                  </p>
-                </>
-              )}
+              <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm font-medium text-zinc-900">
+                {t("appointments.cashLocal")}
+              </p>
+              <p className="mt-1.5 text-xs text-zinc-500">
+                {en ? "You pay directly at the salon when your appointment ends." : "Pagarás directamente en el salón al finalizar tu cita."}
+              </p>
             </div>
 
             <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2.5 text-sm text-zinc-700" aria-live="polite">
@@ -975,8 +881,8 @@ export default function ClienteCitasPage() {
             <AlertDialogDescription>
               {confirmAction?.tipo === "cancelar"
                 ? en
-                  ? "Your reservation will be cancelled. If you paid with wallet balance, the full amount is refunded automatically."
-                  : "Tu reserva pasará a estado cancelado. Si pagaste con saldo del monedero, se reembolsará automáticamente."
+                  ? "Your reservation will be cancelled."
+                  : "Tu reserva pasará a estado cancelado."
                 : confirmAction?.tipo === "borrar"
                   ? copy.deleteConfirm
                   : copy.clearPastConfirm}
