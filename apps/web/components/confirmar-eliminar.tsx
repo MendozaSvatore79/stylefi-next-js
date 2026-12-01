@@ -42,14 +42,14 @@ export default function ConfirmarEliminar({
       onKeyDown={(event) => {
         if (event.key === "Escape" && !eliminando) onCancelar();
       }}
-      className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3"
+      className="mt-3 rounded-xl border border-red-200 bg-red-50/70 p-3.5"
     >
-      <p id={titulo} className="text-sm font-semibold wrap-break-word text-red-800">
+      <p id={titulo} className="text-sm font-medium wrap-break-word text-red-900">
         {en ? `Delete “${nombre}”?` : `¿Eliminar «${nombre}»?`}
       </p>
-      {aviso ? <div className="mt-1 text-xs text-red-700">{aviso}</div> : null}
+      {aviso ? <div className="mt-1 text-xs leading-5 text-red-800">{aviso}</div> : null}
       {error ? (
-        <p role="alert" className="mt-2 rounded-lg bg-white px-2 py-1.5 text-xs font-semibold text-red-800">
+        <p role="alert" className="mt-2 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-800">
           {error}
         </p>
       ) : null}
@@ -59,7 +59,7 @@ export default function ConfirmarEliminar({
           type="button"
           onClick={onCancelar}
           disabled={eliminando}
-          className="h-9 rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-70"
+          className="h-8 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 disabled:opacity-60"
         >
           {en ? "Cancel" : "Cancelar"}
         </button>
@@ -76,9 +76,9 @@ export default function ConfirmarEliminar({
             }
           }}
           disabled={eliminando}
-          className="h-9 rounded-lg bg-red-600 px-4 text-xs font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-70"
+          className="h-8 rounded-lg bg-red-700 px-3 text-xs font-medium text-white transition-colors duration-150 hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {eliminando ? (en ? "Deleting..." : "Eliminando...") : en ? "Yes, delete" : "Sí, eliminar"}
+          {eliminando ? (en ? "Deleting..." : "Eliminando...") : en ? "Delete" : "Eliminar"}
         </button>
       </div>
     </div>

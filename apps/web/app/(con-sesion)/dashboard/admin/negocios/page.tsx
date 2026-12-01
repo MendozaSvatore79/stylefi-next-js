@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { Fragment, useEffect, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { Building2, CheckCircle2, ChevronDown, ChevronRight, Clock3, Search, XCircle } from "lucide-react";
 
 import Campo from "@/components/campo";
 import { useToast } from "@/components/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeader, SkeletonBlock, StatCard } from "@/components/ui/estado-interfaz";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/api";
@@ -95,10 +96,13 @@ const TEXTOS = {
   resultados: { es: "negocios", en: "businesses" },
 } as const;
 
-const ESTADO: Record<EstadoSucursal, { es: string; en: string; variante: "warning" | "success" | "danger" }> = {
-  pending: { es: "Pendiente", en: "Pending", variante: "warning" },
-  approved: { es: "Aprobada", en: "Approved", variante: "success" },
-  rejected: { es: "Rechazada", en: "Rejected", variante: "danger" },
+const ESTADO: Record<
+  EstadoSucursal,
+  { es: string; en: string; variante: "warning" | "success" | "danger"; icono: typeof Clock3; tono: "warning" | "success" | "danger" }
+> = {
+  pending: { es: "Pendiente", en: "Pending", variante: "warning", icono: Clock3, tono: "warning" },
+  approved: { es: "Aprobada", en: "Approved", variante: "success", icono: CheckCircle2, tono: "success" },
+  rejected: { es: "Rechazada", en: "Rejected", variante: "danger", icono: XCircle, tono: "danger" },
 };
 
 /** Negocios con sus sucursales, para el admin (GET /admin/businesses). Solo lectura. */
@@ -168,45 +172,48 @@ export default function NegociosAdminPage() {
   const resumen = datos?.summary;
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-7xl space-y-6">
+      <PageHeader title={TEXTOS.titulo[language]} description={TEXTOS.descripcion[language]} />
+
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>{TEXTOS.negocios[language]}</CardDescription>
-            <CardTitle className="text-3xl font-black">{resumen?.businesses ?? "—"}</CardTitle>
-          </CardHeader>
-        </Card>
+        <StatCard label={TEXTOS.negocios[language]} value={resumen?.businesses ?? "—"} icon={Building2} />
         {ESTADOS_SUCURSAL.map((e) => (
-          <Card key={e}>
-            <CardHeader className="pb-2">
-              <CardDescription>
-                {TEXTOS.colSucursales[language]} · {ESTADO[e][language]}
-              </CardDescription>
-              <CardTitle className="text-3xl font-black">{resumen?.branches[e] ?? "—"}</CardTitle>
-            </CardHeader>
-          </Card>
+          <StatCard
+            key={e}
+            label={`${TEXTOS.colSucursales[language]} · ${ESTADO[e][language]}`}
+            value={resumen?.branches[e] ?? "—"}
+            icon={ESTADO[e].icono}
+            tone={ESTADO[e].tono}
+          />
         ))}
       </section>
 
       <Card>
         <CardHeader>
-          <CardTitle>{TEXTOS.titulo[language]}</CardTitle>
+          <CardTitle>{TEXTOS.negocios[language]}</CardTitle>
           <CardDescription>{TEXTOS.descripcion[language]}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-3 md:grid-cols-[2fr_1fr]">
             <Campo etiqueta={TEXTOS.buscar[language]}>
-              <Input
-                value={busqueda}
-                onChange={(evento) => {
-                  const valor = evento.target.value;
-                  recargar(() => {
-                    setPagina(1);
-                    setBusqueda(valor);
-                  });
-                }}
-                placeholder={TEXTOS.placeholderBuscar[language]}
-              />
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400"
+                  strokeWidth={1.5}
+                />
+                <Input
+                  value={busqueda}
+                  onChange={(evento) => {
+                    const valor = evento.target.value;
+                    recargar(() => {
+                      setPagina(1);
+                      setBusqueda(valor);
+                    });
+                  }}
+                  placeholder={TEXTOS.placeholderBuscar[language]}
+                  className="pl-9"
+                />
+              </div>
             </Campo>
             <Campo etiqueta={TEXTOS.estado[language]}>
               <select
@@ -218,7 +225,7 @@ export default function NegociosAdminPage() {
                     setEstado(valor);
                   });
                 }}
-                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700"
+                className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10"
               >
                 <option value="all">{TEXTOS.todas[language]}</option>
                 {ESTADOS_SUCURSAL.map((e) => (
@@ -236,132 +243,151 @@ export default function NegociosAdminPage() {
               className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
             >
               <span>{TEXTOS.errorMensaje[language]}</span>
-              <Button size="sm" variant="outline" disabled={cargando} onClick={() => recargar(() => setIntento((n) => n + 1))}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={cargando}
+                onClick={() => recargar(() => setIntento((n) => n + 1))}
+              >
                 {TEXTOS.reintentar[language]}
               </Button>
             </div>
           ) : null}
 
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{TEXTOS.colNegocio[language]}</TableHead>
-                  <TableHead>{TEXTOS.colContacto[language]}</TableHead>
-                  <TableHead>{TEXTOS.colSucursales[language]}</TableHead>
-                  <TableHead>{TEXTOS.colAlta[language]}</TableHead>
-                  <TableHead>{TEXTOS.colAcciones[language]}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(datos?.businesses ?? []).map((negocio) => {
-                  const nombre = nombreDeNegocio(negocio);
-                  const abierto = abiertos.has(negocio.id);
-                  return (
-                    <Fragment key={negocio.id}>
-                      <TableRow>
-                        <TableCell>
-                          <button
-                            type="button"
-                            onClick={() => alternar(negocio.id)}
-                            aria-expanded={abierto}
-                            aria-label={`${(abierto ? TEXTOS.ocultarSucursales : TEXTOS.verSucursales)[language]} ${nombre}`}
-                            className="inline-flex items-center gap-1 rounded text-left font-semibold text-slate-900 hover:underline focus-visible:ring-[3px] focus-visible:ring-indigo-200/70 focus-visible:outline-none"
-                          >
-                            {abierto ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-                            {nombre}
-                          </button>
-                          {negocio.is_banned ? (
-                            <Badge variant="danger" className="ml-2">
-                              {TEXTOS.suspendido[language]}
-                            </Badge>
-                          ) : null}
-                        </TableCell>
-                        <TableCell>
-                          <p>{negocio.email}</p>
-                          {negocio.phone ? <p className="text-xs text-slate-500">{negocio.phone}</p> : null}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex flex-wrap gap-1">
-                            {ESTADOS_SUCURSAL.filter((e) => negocio.branch_counts[e] > 0).map((e) => (
-                              <Badge key={e} variant={ESTADO[e].variante}>
-                                {negocio.branch_counts[e]} {ESTADO[e][language]}
+          {cargando && !datos ? (
+            <div className="space-y-2.5">
+              <SkeletonBlock className="h-12 w-full" />
+              <SkeletonBlock className="h-12 w-full" />
+              <SkeletonBlock className="h-12 w-full" />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{TEXTOS.colNegocio[language]}</TableHead>
+                    <TableHead>{TEXTOS.colContacto[language]}</TableHead>
+                    <TableHead>{TEXTOS.colSucursales[language]}</TableHead>
+                    <TableHead>{TEXTOS.colAlta[language]}</TableHead>
+                    <TableHead>{TEXTOS.colAcciones[language]}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(datos?.businesses ?? []).map((negocio) => {
+                    const nombre = nombreDeNegocio(negocio);
+                    const abierto = abiertos.has(negocio.id);
+                    return (
+                      <Fragment key={negocio.id}>
+                        <TableRow>
+                          <TableCell>
+                            <button
+                              type="button"
+                              onClick={() => alternar(negocio.id)}
+                              aria-expanded={abierto}
+                              aria-label={`${(abierto ? TEXTOS.ocultarSucursales : TEXTOS.verSucursales)[language]} ${nombre}`}
+                              className="inline-flex items-center gap-1.5 rounded text-left font-medium text-zinc-900 hover:underline focus-visible:ring-2 focus-visible:ring-zinc-900/20 focus-visible:outline-none"
+                            >
+                              {abierto ? (
+                                <ChevronDown className="size-4 text-zinc-500" strokeWidth={1.5} />
+                              ) : (
+                                <ChevronRight className="size-4 text-zinc-500" strokeWidth={1.5} />
+                              )}
+                              {nombre}
+                            </button>
+                            {negocio.is_banned ? (
+                              <Badge variant="danger" className="ml-2">
+                                {TEXTOS.suspendido[language]}
                               </Badge>
-                            ))}
-                            {negocio.branches.length === 0 ? <span className="text-slate-400">—</span> : null}
-                          </div>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">{fecha(negocio.created_at)}</TableCell>
-                        <TableCell>
-                          <div className="flex flex-wrap gap-2">
-                            <Link
-                              href={rutaDeCitasDe({ id: negocio.id, nombre })}
-                              className={buttonVariants({ size: "sm", variant: "outline" })}
-                            >
-                              {TEXTOS.verCitas[language]}
-                            </Link>
-                            <Link
-                              href={`${rutaDePestana("usuarios")}&buscar=${encodeURIComponent(negocio.email)}`}
-                              className={buttonVariants({ size: "sm", variant: "outline" })}
-                            >
-                              {TEXTOS.verEnUsuarios[language]}
-                            </Link>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                      {abierto ? (
-                        <TableRow className="bg-slate-50">
-                          <TableCell colSpan={5}>
-                            {negocio.branches.length === 0 ? (
-                              <p className="text-sm text-slate-500">{TEXTOS.sinSucursales[language]}</p>
-                            ) : (
-                              <ul className="space-y-2">
-                                {negocio.branches.map((s) => (
-                                  <li
-                                    key={s.id}
-                                    className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 bg-white p-3 text-sm"
-                                  >
-                                    <span className="font-semibold">{s.branch_name}</span>
-                                    {s.is_primary ? <Badge variant="secondary">{TEXTOS.principal[language]}</Badge> : null}
-                                    <Badge variant={ESTADO[s.validation_status].variante}>
-                                      {ESTADO[s.validation_status][language]}
-                                    </Badge>
-                                    <span className="text-slate-500">
-                                      {[s.city, s.state].filter(Boolean).join(", ") || "—"}
-                                    </span>
-                                    {s.validation_notes ? (
-                                      <span className="w-full text-xs text-slate-500">
-                                        {TEXTOS.notas[language]}: {s.validation_notes}
-                                      </span>
-                                    ) : null}
-                                    <Link
-                                      href={rutaDeCitasDe({ id: negocio.id, nombre }, { id: s.id, nombre: s.branch_name })}
-                                      className="ml-auto text-xs font-semibold text-indigo-700 hover:underline"
-                                    >
-                                      {TEXTOS.verCitas[language]}
-                                    </Link>
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
+                            ) : null}
+                          </TableCell>
+                          <TableCell>
+                            <p className="text-zinc-900">{negocio.email}</p>
+                            {negocio.phone ? <p className="text-xs text-zinc-500">{negocio.phone}</p> : null}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex flex-wrap gap-1.5">
+                              {ESTADOS_SUCURSAL.filter((e) => negocio.branch_counts[e] > 0).map((e) => (
+                                <Badge key={e} variant={ESTADO[e].variante}>
+                                  {negocio.branch_counts[e]} {ESTADO[e][language]}
+                                </Badge>
+                              ))}
+                              {negocio.branches.length === 0 ? <span className="text-zinc-400">—</span> : null}
+                            </div>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-zinc-600 tabular-nums">
+                            {fecha(negocio.created_at)}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex flex-wrap gap-2">
+                              <Link
+                                href={rutaDeCitasDe({ id: negocio.id, nombre })}
+                                className={buttonVariants({ size: "sm", variant: "outline" })}
+                              >
+                                {TEXTOS.verCitas[language]}
+                              </Link>
+                              <Link
+                                href={`${rutaDePestana("usuarios")}&buscar=${encodeURIComponent(negocio.email)}`}
+                                className={buttonVariants({ size: "sm", variant: "outline" })}
+                              >
+                                {TEXTOS.verEnUsuarios[language]}
+                              </Link>
+                            </div>
                           </TableCell>
                         </TableRow>
-                      ) : null}
-                    </Fragment>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+                        {abierto ? (
+                          <TableRow className="bg-zinc-50/70 hover:bg-zinc-50/70">
+                            <TableCell colSpan={5}>
+                              {negocio.branches.length === 0 ? (
+                                <p className="text-sm text-zinc-500">{TEXTOS.sinSucursales[language]}</p>
+                              ) : (
+                                <ul className="space-y-2">
+                                  {negocio.branches.map((s) => (
+                                    <li
+                                      key={s.id}
+                                      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-zinc-200/80 bg-white p-3 text-sm"
+                                    >
+                                      <span className="font-medium text-zinc-900">{s.branch_name}</span>
+                                      {s.is_primary ? <Badge variant="secondary">{TEXTOS.principal[language]}</Badge> : null}
+                                      <Badge variant={ESTADO[s.validation_status].variante}>
+                                        {ESTADO[s.validation_status][language]}
+                                      </Badge>
+                                      <span className="text-zinc-500">
+                                        {[s.city, s.state].filter(Boolean).join(", ") || "—"}
+                                      </span>
+                                      {s.validation_notes ? (
+                                        <span className="w-full text-xs text-zinc-500">
+                                          {TEXTOS.notas[language]}: {s.validation_notes}
+                                        </span>
+                                      ) : null}
+                                      <Link
+                                        href={rutaDeCitasDe({ id: negocio.id, nombre }, { id: s.id, nombre: s.branch_name })}
+                                        className="ml-auto text-xs font-medium text-[#b45309] hover:underline"
+                                      >
+                                        {TEXTOS.verCitas[language]}
+                                      </Link>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        ) : null}
+                      </Fragment>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
 
-          {cargando ? <p className="text-sm text-slate-500">{TEXTOS.cargando[language]}</p> : null}
+          {cargando ? <p className="text-xs text-zinc-500">{TEXTOS.cargando[language]}</p> : null}
           {!cargando && !error && datos?.businesses.length === 0 ? (
-            <p className="text-sm text-slate-500">{TEXTOS.vacio[language]}</p>
+            <p className="py-4 text-center text-sm text-zinc-500">{TEXTOS.vacio[language]}</p>
           ) : null}
 
           {datos ? (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-slate-500">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <p className="text-xs text-zinc-500 tabular-nums">
                 {datos.pagination.totalFiltered} {TEXTOS.resultados[language]} · {TEXTOS.pagina[language]}{" "}
                 {datos.pagination.page} {TEXTOS.de[language]} {datos.pagination.totalPages}
               </p>

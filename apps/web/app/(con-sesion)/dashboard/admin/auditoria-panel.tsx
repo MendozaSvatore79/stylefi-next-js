@@ -1,26 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ClipboardList, Search } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState, SkeletonBlock } from "@/components/ui/estado-interfaz";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/api";
+import { useLanguage } from "@/lib/language-context";
 
 type RegistroAuditoria = {
   id: string;
@@ -42,32 +32,35 @@ type PaginaAuditoria = {
   totalPages: number;
 };
 
-const ETIQUETAS_DETALLE: Record<string, string> = {
-  motivo: "Motivo",
-  historial: "Historial",
-  origen: "Origen",
-  citas: "Citas",
-  desglose: "Detalle",
-  bloqueo: "Bloqueo",
+const ETIQUETAS_DETALLE: Record<string, { es: string; en: string }> = {
+  motivo: { es: "Motivo", en: "Reason" },
+  historial: { es: "Historial", en: "History" },
+  origen: { es: "Origen", en: "Origin" },
+  citas: { es: "Citas", en: "Appointments" },
+  desglose: { es: "Detalle", en: "Detail" },
+  bloqueo: { es: "Bloqueo", en: "Block" },
 };
 
-function mostrarDetalle(detalle: RegistroAuditoria["detail"]): string {
+function mostrarDetalle(detalle: RegistroAuditoria["detail"], idioma: "es" | "en"): string {
   if (!detalle || Object.keys(detalle).length === 0) return "—";
   return Object.entries(detalle)
     .map(([clave, valor]) => {
       const texto = typeof valor === "string" ? valor : JSON.stringify(valor);
-      return `${ETIQUETAS_DETALLE[clave] ?? clave}: ${texto}`;
+      const etiqueta = ETIQUETAS_DETALLE[clave]?.[idioma] ?? clave;
+      return `${etiqueta}: ${texto}`;
     })
     .join(" · ");
 }
 
-function varianteResultado(resultado: RegistroAuditoria["result"]) {
+function varianteResultado(resultado: RegistroAuditoria["result"]): "success" | "warning" | "danger" {
   if (resultado === "ok") return "success";
   if (resultado === "bloqueado") return "warning";
   return "danger";
 }
 
 export default function AuditoriaAdminPanel() {
+  const { language } = useLanguage();
+  const en = language === "en";
   const [accion, setAccion] = useState("");
   const [resultado, setResultado] = useState("");
   const [busqueda, setBusqueda] = useState("");
@@ -88,10 +81,7 @@ export default function AuditoriaAdminPanel() {
   };
 
   useEffect(() => {
-    const temporizador = window.setTimeout(
-      () => setBusquedaAplicada(busqueda.trim()),
-      250,
-    );
+    const temporizador = window.setTimeout(() => setBusquedaAplicada(busqueda.trim()), 250);
     return () => window.clearTimeout(temporizador);
   }, [busqueda]);
 
@@ -108,7 +98,7 @@ export default function AuditoriaAdminPanel() {
     void api(`/api/admin/audit?${params.toString()}`, { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) {
-          throw new Error(`El servidor respondió ${response.status}.`);
+          throw new Error(String(response.status));
         }
         return (await response.json()) as PaginaAuditoria;
       })
@@ -117,10 +107,11 @@ export default function AuditoriaAdminPanel() {
       })
       .catch((fallo: unknown) => {
         if (!vigente) return;
+        const codigo = fallo instanceof Error ? fallo.message : "";
         setError(
-          fallo instanceof Error
-            ? `No se pudo cargar la auditoría. ${fallo.message}`
-            : "No se pudo cargar la auditoría. Revisa tu conexión e intenta de nuevo.",
+          en
+            ? `Could not load the audit log${codigo ? ` (HTTP ${codigo})` : ""}. Check your connection and try again.`
+            : `No se pudo cargar la auditoría${codigo ? ` (HTTP ${codigo})` : ""}. Revisa tu conexión e intenta de nuevo.`,
         );
       })
       .finally(() => {
@@ -130,7 +121,7 @@ export default function AuditoriaAdminPanel() {
     return () => {
       vigente = false;
     };
-  }, [accion, busquedaAplicada, pagina.limit, pagina.page, resultado]);
+  }, [accion, busquedaAplicada, en, pagina.limit, pagina.page, resultado]);
 
   const cambiarAccion = (valor: string) => {
     prepararCarga();
@@ -143,127 +134,138 @@ export default function AuditoriaAdminPanel() {
     setResultado(valor);
   };
 
+  const selectClass =
+    "h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10";
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Auditoría administrativa</CardTitle>
+        <CardTitle>{en ? "Administrative audit" : "Auditoría administrativa"}</CardTitle>
         <CardDescription>
-          Historial de acciones administrativas; los correos afectados se
-          muestran enmascarados.
+          {en
+            ? "History of administrative actions; affected email addresses are masked."
+            : "Historial de acciones administrativas; los correos afectados se muestran enmascarados."}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-3 md:grid-cols-3">
-          <label className="space-y-1 text-sm font-medium text-slate-700">
-            Acción
+          <label className="space-y-1.5 text-sm font-medium text-zinc-700">
+            <span>{en ? "Action" : "Acción"}</span>
             <select
-              aria-label="Filtrar por acción"
+              aria-label={en ? "Filter by action" : "Filtrar por acción"}
               value={accion}
               onChange={(event) => cambiarAccion(event.target.value)}
-              className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700"
+              className={selectClass}
             >
-              <option value="">Todas las acciones</option>
+              <option value="">{en ? "All actions" : "Todas las acciones"}</option>
               <option value="delete">delete</option>
               <option value="ban">ban</option>
               <option value="unban">unban</option>
             </select>
           </label>
-          <label className="space-y-1 text-sm font-medium text-slate-700">
-            Resultado
+          <label className="space-y-1.5 text-sm font-medium text-zinc-700">
+            <span>{en ? "Result" : "Resultado"}</span>
             <select
-              aria-label="Filtrar por resultado"
+              aria-label={en ? "Filter by result" : "Filtrar por resultado"}
               value={resultado}
               onChange={(event) => cambiarResultado(event.target.value)}
-              className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700"
+              className={selectClass}
             >
-              <option value="">Todos los resultados</option>
+              <option value="">{en ? "All results" : "Todos los resultados"}</option>
               <option value="ok">ok</option>
               <option value="bloqueado">bloqueado</option>
               <option value="error">error</option>
             </select>
           </label>
-          <label className="space-y-1 text-sm font-medium text-slate-700">
-            Buscar por correo
-            <Input
-              value={busqueda}
-              onChange={(event) => {
-                prepararCarga();
-                setPagina((actual) => ({ ...actual, page: 1 }));
-                setBusqueda(event.target.value);
-              }}
-              placeholder="Administrador o usuario afectado"
-            />
+          <label className="space-y-1.5 text-sm font-medium text-zinc-700">
+            <span>{en ? "Search by email" : "Buscar por correo"}</span>
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400"
+                strokeWidth={1.5}
+              />
+              <Input
+                value={busqueda}
+                onChange={(event) => {
+                  prepararCarga();
+                  setPagina((actual) => ({ ...actual, page: 1 }));
+                  setBusqueda(event.target.value);
+                }}
+                placeholder={en ? "Admin or affected user" : "Administrador o usuario afectado"}
+                className="pl-9"
+              />
+            </div>
           </label>
         </div>
 
         {error ? (
-          <div
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-          >
+          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
             {error}
           </div>
         ) : null}
 
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Fecha y hora</TableHead>
-                <TableHead>Administrador</TableHead>
-                <TableHead>Acción</TableHead>
-                <TableHead>Usuario afectado</TableHead>
-                <TableHead>Resultado</TableHead>
-                <TableHead>Motivo / detalle</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {pagina.records.map((registro) => (
-                <TableRow key={registro.id}>
-                  <TableCell className="whitespace-nowrap">
-                    {new Date(registro.created_at).toLocaleString("es-MX", {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}
-                  </TableCell>
-                  <TableCell>{registro.admin_email}</TableCell>
-                  <TableCell>
-                    <Badge variant="secondary">{registro.action}</Badge>
-                  </TableCell>
-                  <TableCell>
-                    <p className="font-medium">
-                      {registro.target_email_masked}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {registro.target_account_type}
-                    </p>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={varianteResultado(registro.result)}>
-                      {registro.result}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="max-w-sm whitespace-normal">
-                    {mostrarDetalle(registro.detail)}
-                  </TableCell>
+        {cargando && pagina.records.length === 0 ? (
+          <div className="space-y-2.5">
+            <SkeletonBlock className="h-12 w-full" />
+            <SkeletonBlock className="h-12 w-full" />
+            <SkeletonBlock className="h-12 w-full" />
+          </div>
+        ) : !cargando && !error && pagina.records.length === 0 ? (
+          <EmptyState
+            icon={ClipboardList}
+            title={en ? "No audit entries" : "Sin registros"}
+            description={
+              en
+                ? "No audit records match the current filters."
+                : "No hay registros para los filtros actuales."
+            }
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{en ? "Date and time" : "Fecha y hora"}</TableHead>
+                  <TableHead>{en ? "Administrator" : "Administrador"}</TableHead>
+                  <TableHead>{en ? "Action" : "Acción"}</TableHead>
+                  <TableHead>{en ? "Affected user" : "Usuario afectado"}</TableHead>
+                  <TableHead>{en ? "Result" : "Resultado"}</TableHead>
+                  <TableHead>{en ? "Reason / detail" : "Motivo / detalle"}</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                {pagina.records.map((registro) => (
+                  <TableRow key={registro.id}>
+                    <TableCell className="font-mono text-xs whitespace-nowrap text-zinc-600 tabular-nums">
+                      {new Date(registro.created_at).toLocaleString(en ? "en-US" : "es-MX", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })}
+                    </TableCell>
+                    <TableCell className="text-zinc-700">{registro.admin_email}</TableCell>
+                    <TableCell>
+                      <Badge variant="secondary">{registro.action}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      <p className="font-medium text-zinc-900">{registro.target_email_masked}</p>
+                      <p className="text-xs text-zinc-500">{registro.target_account_type}</p>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={varianteResultado(registro.result)}>{registro.result}</Badge>
+                    </TableCell>
+                    <TableCell className="max-w-sm whitespace-normal text-zinc-600">
+                      {mostrarDetalle(registro.detail, language)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
 
-        {cargando ? (
-          <p className="text-sm text-slate-500">Cargando auditoría...</p>
-        ) : null}
-        {!cargando && !error && pagina.records.length === 0 ? (
-          <p className="text-sm text-slate-500">
-            No hay registros para los filtros actuales.
-          </p>
-        ) : null}
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-slate-500">
-            {pagina.total} registros · Página {pagina.page} de{" "}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <p className="text-xs text-zinc-500 tabular-nums">
+            {pagina.total} {en ? "records" : "registros"} · {en ? "Page" : "Página"} {pagina.page} {en ? "of" : "de"}{" "}
             {pagina.totalPages}
           </p>
           <div className="flex gap-2">
@@ -276,7 +278,7 @@ export default function AuditoriaAdminPanel() {
                 setPagina((actual) => ({ ...actual, page: actual.page - 1 }));
               }}
             >
-              Anterior
+              {en ? "Previous" : "Anterior"}
             </Button>
             <Button
               size="sm"
@@ -287,7 +289,7 @@ export default function AuditoriaAdminPanel() {
                 setPagina((actual) => ({ ...actual, page: actual.page + 1 }));
               }}
             >
-              Siguiente
+              {en ? "Next" : "Siguiente"}
             </Button>
           </div>
         </div>

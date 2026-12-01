@@ -8,12 +8,10 @@ export const AVISO_PAGOS = {
 };
 
 /**
- * Lo que dice el backend en GET /client/payment-methods. Con la llave pública de Stripe configurada, los pagos en
- * línea y recargas con Stripe están habilitados.
+ * Lo que dice el backend en GET /client/payment-methods. Si el backend responde `pagosEnLinea: false`, los pagos
+ * en línea están desactivados aunque exista llave pública en el cliente. Un backend anterior sin el campo se trata
+ * como activo para mantener compatibilidad.
  */
 export function pagosEnLineaDe(respuesta: { pagosEnLinea?: unknown }): boolean {
-  if (process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim()) {
-    return true;
-  }
   return respuesta.pagosEnLinea !== false;
 }

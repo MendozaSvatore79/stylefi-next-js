@@ -19,9 +19,9 @@ describe("portada", () => {
     for (const nombre of ["Leyva", "Jona", "Crisóstomo", "Carlitos", "Maldonado"]) expect(portada).not.toContain(nombre);
   });
 
-  it("la marca es STYLEHUB y no quedan textos internos de desarrollo", () => {
+  it("la marca es Stylehub y no quedan textos internos de desarrollo", () => {
     expect(portada).not.toMatch(/STYLIFY|New UI Stack|producto SaaS|Responsive y limpia|AI Scheduling|Role-based UX/);
-    expect(portada).toContain("¡Conoce STYLEHUB!");
+    expect(portada).toContain("Stylehub");
   });
 
   it("sin la foto que da 404 en Unsplash", () => {

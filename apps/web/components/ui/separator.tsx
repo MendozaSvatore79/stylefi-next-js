@@ -8,7 +8,7 @@ function Separator({ className, orientation = "horizontal", ...props }: React.Co
       data-slot="separator"
       role="separator"
       aria-orientation={orientation}
-      className={cn("shrink-0 bg-slate-200", orientation === "horizontal" ? "h-px w-full" : "h-full w-px", className)}
+      className={cn("shrink-0 bg-zinc-200/80", orientation === "horizontal" ? "h-px w-full" : "h-full w-px", className)}
       {...props}
     />
   );
