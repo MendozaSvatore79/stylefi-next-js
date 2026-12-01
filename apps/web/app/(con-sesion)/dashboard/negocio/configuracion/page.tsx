@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { use, useCallback, useEffect, useState, type FormEvent } from "react";
 import {
-  AlertTriangle,
   ArrowRight,
   Building2,
   CheckCircle2,
@@ -14,10 +13,12 @@ import {
 
 import AccountSecurityPanel from "@/components/account-security-panel";
 import Campo from "@/components/campo";
+import CobrosConTarjeta from "@/components/cobros-con-tarjeta";
 import { EmptyState, PageHeader, SkeletonBlock, StatCard } from "@/components/ui/estado-interfaz";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/components/toast";
 import { api } from "@/lib/api";
+import { regresoDeStripe } from "@/lib/cobros-con-tarjeta";
 import { useLanguage } from "@/lib/language-context";
 import { errorTelefono, errorTexto, LIMITES, limpiarTelefono, primerError } from "@/lib/validacion";
 
@@ -150,12 +151,21 @@ const T = {
   intentaDeNuevo: { es: "Intenta de nuevo", en: "Please try again" },
 } as const;
 
-export default function NegocioConfiguracionPage() {
+export default function NegocioConfiguracionPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const parametros = use(searchParams);
+  // Stripe regresa aquí con ?stripe=volvio|reintentar, y el inicio del panel enlaza con ?seccion=cobros
+  const regreso = regresoDeStripe(parametros.stripe);
   const { language } = useLanguage();
   const en = language === "en";
   const { showToast } = useToast();
 
-  const [activeSection, setActiveSection] = useState<"profile" | "security" | "billing">("profile");
+  const [activeSection, setActiveSection] = useState<"profile" | "security" | "billing">(
+    regreso || parametros.seccion === "cobros" ? "billing" : "profile",
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [primaryBranch, setPrimaryBranch] = useState<{
     id: string;
@@ -591,16 +601,16 @@ export default function NegocioConfiguracionPage() {
                     <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-700" strokeWidth={1.5} aria-hidden="true" />
                     <span>
                       {en
-                        ? `Registered RFC (${form.rfc}). Clients can pay online and SPEI payouts are unlocked.`
-                        : `RFC registrado (${form.rfc}). Tus clientes pueden pagar en línea y tienes habilitados los retiros SPEI.`}
+                        ? `Registered RFC (${form.rfc}).`
+                        : `RFC registrado (${form.rfc}).`}
                     </span>
                   </p>
                 ) : (
                   <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs leading-5 text-amber-900">
                     <strong className="font-medium">{en ? "Tax notice (SAT):" : "Aviso fiscal (SAT):"}</strong>{" "}
                     {en
-                      ? "Without a registered RFC, clients can only pay in cash at your branch and bank withdrawals remain disabled."
-                      : "Sin RFC registrado, tus clientes solo podrán pagar en efectivo en sucursal y los retiros bancarios permanecerán deshabilitados."}
+                      ? "Without a registered RFC you can't request SPEI withdrawals. Card payments don't depend on it: Stripe asks for your RFC during its setup."
+                      : "Sin RFC registrado no puedes solicitar retiros SPEI. Los cobros con tarjeta no dependen de este dato: Stripe pide tu RFC en su alta."}
                   </p>
                 )}
               </div>
@@ -619,31 +629,9 @@ export default function NegocioConfiguracionPage() {
 
       {activeSection === "billing" ? (
         <div className="space-y-6">
-          {!hasRfc ? (
-            <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50/70 p-5 text-sm text-amber-900">
-              <div className="flex items-start gap-2.5">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" strokeWidth={1.5} aria-hidden="true" />
-                <div>
-                  <p className="font-medium text-amber-950">
-                    {en ? "Payouts locked until RFC is registered" : "Retiros bloqueados por falta de RFC fiscal"}
-                  </p>
-                  <p className="mt-1 text-xs leading-5">
-                    {en
-                      ? "Register your valid SAT tax ID (RFC) in the Profile tab to unlock online payments and CLABE withdrawals."
-                      : "Registra un RFC válido en la pestaña Perfil para habilitar pagos en línea y vincular tu cuenta CLABE."}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection("profile")}
-                    className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-lg bg-zinc-900 px-3 text-xs font-medium text-white transition-colors duration-150 hover:bg-zinc-800"
-                  >
-                    {en ? "Go to Profile to add RFC" : "Ir a Perfil para registrar RFC"}
-                    <ArrowRight className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : null}
+          {/* Decisión de producto (2026-12-01): el RFC ya no condiciona los cobros con tarjeta; lo pide Stripe en su
+              alta. Esta tarjeta no aparece mientras los cobros sigan apagados. */}
+          <CobrosConTarjeta regreso={regreso} />
 
           <div className="grid gap-4 sm:grid-cols-3">
             <StatCard label={en ? "Available for payout" : "Disponible para retiro"} value={`$${available.toFixed(2)}`} accent loading={!cargado} />
