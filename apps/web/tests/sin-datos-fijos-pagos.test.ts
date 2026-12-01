@@ -18,7 +18,7 @@ describe("nada que prometa pagar con tarjeta mientras los pagos en línea están
   });
 
   it("las tarjetas de método de pago y el contador de métodos solo salen con pagos en línea", () => {
-    expect(panelCliente).toMatch(/\{pagosEnLinea \? \(\s*<StatCard title=\{t\("dashboard\.client\.methods"\)\}/);
+    expect(panelCliente).toMatch(/\{pagosEnLinea \? \(\s*<StatCard\s+label=\{t\("dashboard\.client\.methods"\)\}/);
     expect(panelCliente).toMatch(/\{pagosEnLinea \? \(\s*<>[\s\S]*dashboard\.client\.activeMethod[\s\S]*dashboard\.client\.savedMethods[\s\S]*<\/>\s*\) : null\}/);
   });
 

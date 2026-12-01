@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, CheckCircle2, Heart, MapPin, Search, Store } from "lucide-react";
+
 import SalonModal from "@/components/salon-modal";
+import { EmptyState, ErrorState, PageHeader, SkeletonBlock } from "@/components/ui/estado-interfaz";
+import { useToast } from "@/components/toast";
 import { useLanguage } from "@/lib/language-context";
 import { esReservable } from "@/lib/salon-reservable";
 import { api, urlArchivo } from "@/lib/api";
@@ -35,8 +39,36 @@ type FavoriteBusiness = {
   image_url: string;
 };
 
+const TEXTOS_FILTROS = {
+  es: {
+    buscar: "Buscar por nombre o ciudad",
+    todos: "Todos",
+    reservables: "Disponibles hoy",
+    soloFavoritos: "Favoritos",
+    errorCarga: "No pudimos cargar el directorio de salones.",
+    errorFav: "No se pudo actualizar favoritos.",
+    sinResultados: "Sin coincidencias para este filtro",
+    sinResultadosDesc: "Prueba con otra búsqueda o muestra todos los salones verificados.",
+    limpiar: "Mostrar todos",
+  },
+  en: {
+    buscar: "Search by name or city",
+    todos: "All",
+    reservables: "Bookable",
+    soloFavoritos: "Favorites",
+    errorCarga: "We could not load the salon directory.",
+    errorFav: "Could not update favorites.",
+    sinResultados: "No salons match this filter",
+    sinResultadosDesc: "Try another search term or view all verified salons.",
+    limpiar: "Show all",
+  },
+} as const;
+
 export default function SalonesPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const { showToast } = useToast();
+  const filtrosCopy = TEXTOS_FILTROS[language];
+
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [favorites, setFavorites] = useState<FavoriteBusiness[]>([]);
   const [selectedBusiness, setSelectedBusiness] = useState<string | null>(null);
@@ -44,8 +76,12 @@ export default function SalonesPage() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [favoriteLoadingId, setFavoriteLoadingId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasError, setHasError] = useState(false);
+  const [query, setQuery] = useState("");
+  const [filterMode, setFilterMode] = useState<"all" | "bookable" | "favorites">("all");
 
   useEffect(() => {
+    let active = true;
     const fetchInitialData = async () => {
       try {
         const [businessesRes, favoritesRes, onboardingRes] = await Promise.all([
@@ -54,7 +90,11 @@ export default function SalonesPage() {
           api("/api/client/onboarding", { cache: "no-store" }),
         ]);
 
-        if (businessesRes.ok) {
+        if (!active) return;
+
+        if (!businessesRes.ok) {
+          setHasError(true);
+        } else {
           const data = (await businessesRes.json()) as { businesses: Business[] };
           setBusinesses(data.businesses ?? []);
         }
@@ -68,39 +108,41 @@ export default function SalonesPage() {
           const data = (await onboardingRes.json()) as { seen: boolean };
           setShowOnboarding(!data.seen);
         }
-      } catch (error) {
-        console.error("Error cargando datos:", error);
+      } catch {
+        if (active) setHasError(true);
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     };
 
     void fetchInitialData();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const favoriteIds = new Set(favorites.map((item) => item.business_user_id));
+  const favoriteIds = useMemo(() => new Set(favorites.map((item) => item.business_user_id)), [favorites]);
+
+  const filteredBusinesses = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return businesses.filter((business) => {
+      if (filterMode === "bookable" && !esReservable(business)) return false;
+      if (filterMode === "favorites" && !favoriteIds.has(business.id)) return false;
+      if (!q) return true;
+      const haystack = `${business.salon_name} ${business.business_name} ${business.city} ${business.state ?? ""} ${business.address ?? ""}`.toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [businesses, favoriteIds, filterMode, query]);
 
   const getLocationSummary = (location: { city?: string | null; state?: string | null; address?: string | null }) => {
     const city = location.city?.trim();
     const state = location.state?.trim();
     const address = location.address?.trim();
 
-    if (city && state) {
-      return `${city}, ${state}`;
-    }
-
-    if (city) {
-      return city;
-    }
-
-    if (state) {
-      return state;
-    }
-
-    if (address) {
-      return address.length > 42 ? `${address.slice(0, 42)}…` : address;
-    }
-
+    if (city && state) return `${city}, ${state}`;
+    if (city) return city;
+    if (state) return state;
+    if (address) return address.length > 42 ? `${address.slice(0, 42)}…` : address;
     return t("salons.cityUnknown");
   };
 
@@ -116,6 +158,7 @@ export default function SalonesPage() {
       });
 
       if (!response.ok) {
+        showToast({ type: "error", title: t("salons.favorites"), message: filtrosCopy.errorFav });
         return;
       }
 
@@ -123,10 +166,7 @@ export default function SalonesPage() {
         setFavorites((current) => current.filter((item) => item.business_user_id !== businessId));
       } else {
         const business = businesses.find((item) => item.id === businessId);
-        if (!business) {
-          return;
-        }
-
+        if (!business) return;
         setFavorites((current) => [
           {
             business_user_id: business.id,
@@ -143,8 +183,8 @@ export default function SalonesPage() {
           ...current,
         ]);
       }
-    } catch (error) {
-      console.error("Error actualizando favorito:", error);
+    } catch {
+      showToast({ type: "error", title: t("salons.favorites"), message: filtrosCopy.errorFav });
     } finally {
       setFavoriteLoadingId(null);
     }
@@ -152,57 +192,94 @@ export default function SalonesPage() {
 
   const completeOnboarding = async () => {
     try {
-      await api("/api/client/onboarding", {
-        method: "POST",
-      });
-    } catch (error) {
-      console.error("Error actualizando onboarding:", error);
+      await api("/api/client/onboarding", { method: "POST" });
+    } catch {
+      // No bloqueamos el cierre del tour si falla la persistencia
     } finally {
       setShowOnboarding(false);
     }
   };
 
   return (
-    <section className="space-y-8">
-      <div className="stagger-enter relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-8 shadow-sm" style={{ animationDelay: "80ms" }}>
-        <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-indigo-100 blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-16 -left-10 h-44 w-44 rounded-full bg-purple-100 blur-2xl" />
-        <div className="relative">
-          <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-indigo-700">
-            {t("salons.badge")}
+    <section className="space-y-6">
+      <PageHeader
+        meta={t("salons.badge")}
+        title={t("salons.title")}
+        description={t("salons.subtitle")}
+        actions={
+          <span className="inline-flex h-9 items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 font-mono text-xs text-zinc-700 tabular-nums">
+            <Store className="size-3.5 text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
+            {businesses.length} {t("salons.available")}
           </span>
-          <h2 className="mt-4 text-3xl font-black text-[#151138] sm:text-4xl">{t("salons.title")}</h2>
-          <p className="mt-2 max-w-2xl text-slate-600">{t("salons.subtitle")}</p>
-          <div className="mt-4 inline-flex items-center gap-2 rounded-2xl bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700">
-            <span>🏢</span>
-            <span>
-              {businesses.length} {t("salons.available")}
-            </span>
-          </div>
+        }
+      />
+
+      {/* Barra de búsqueda y filtro */}
+      <div className="flex flex-col gap-3 rounded-xl border border-zinc-200/85 bg-white p-3.5 shadow-[0_1px_2px_rgba(24,24,27,0.04)] sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={filtrosCopy.buscar}
+            aria-label={filtrosCopy.buscar}
+            className="h-9 w-full rounded-lg border border-zinc-200 bg-zinc-50/70 pl-9 pr-3 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition-colors duration-150 focus:border-zinc-900 focus:bg-white"
+          />
+        </div>
+
+        <div className="inline-flex items-center gap-1 rounded-lg bg-zinc-100 p-1">
+          {(
+            [
+              { id: "all", label: filtrosCopy.todos },
+              { id: "bookable", label: filtrosCopy.reservables },
+              { id: "favorites", label: `${filtrosCopy.soloFavoritos} (${favorites.length})` },
+            ] as const
+          ).map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => setFilterMode(option.id)}
+              className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors duration-150 ${
+                filterMode === option.id ? "bg-white text-zinc-900 shadow-[0_1px_2px_rgba(24,24,27,0.06)]" : "text-zinc-600 hover:text-zinc-900"
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
         </div>
       </div>
 
-      {favorites.length > 0 ? (
-        <div className="stagger-enter space-y-4" style={{ animationDelay: "140ms" }}>
+      {hasError ? <ErrorState title={filtrosCopy.errorCarga} onRetry={() => window.location.reload()} /> : null}
+
+      {favorites.length > 0 && filterMode === "all" && !query.trim() ? (
+        <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-xl font-black text-[#151138]">{t("salons.favorites")}</h3>
-            <span className="rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700">
+            <h3 className="text-sm font-medium text-zinc-900">{t("salons.favorites")}</h3>
+            <span className="font-mono text-xs text-zinc-500 tabular-nums">
               {favorites.length} {t("salons.saved")}
             </span>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {favorites.slice(0, 3).map((favorite, index) => (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {favorites.slice(0, 3).map((favorite) => (
               <button
                 key={favorite.business_user_id}
+                type="button"
                 onClick={() => {
                   setSelectedBranchId(null);
                   setSelectedBusiness(favorite.business_user_id);
                 }}
-                className="stagger-enter rounded-2xl border border-rose-200 bg-linear-to-r from-rose-50 to-white p-4 text-left shadow-sm transition hover:shadow-md"
-                style={{ animationDelay: `${220 + index * 80}ms` }}
+                className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200/85 bg-white px-4 py-3 text-left transition-colors duration-150 hover:border-zinc-300 hover:bg-zinc-50/70"
               >
-                <p className="font-bold text-[#151138]">{favorite.salon_name || favorite.business_name}</p>
-                <p className="mt-1 line-clamp-1 text-sm text-slate-600">{getLocationSummary(favorite)}</p>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-zinc-900">{favorite.salon_name || favorite.business_name}</p>
+                  <p className="mt-0.5 truncate text-xs text-zinc-500">{getLocationSummary(favorite)}</p>
+                </div>
+                <Heart className="size-4 shrink-0 fill-[#b45309] text-[#b45309]" strokeWidth={1.5} aria-hidden="true" />
               </button>
             ))}
           </div>
@@ -210,139 +287,155 @@ export default function SalonesPage() {
       ) : null}
 
       {isLoading ? (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-88 overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
-              <div className="h-44 animate-pulse rounded-2xl bg-linear-to-br from-slate-100 to-slate-200" />
-              <div className="mt-4 h-4 w-2/3 animate-pulse rounded bg-slate-200" />
-              <div className="mt-3 h-3 w-full animate-pulse rounded bg-slate-200" />
-              <div className="mt-2 h-3 w-5/6 animate-pulse rounded bg-slate-200" />
-              <div className="mt-5 h-8 w-28 animate-pulse rounded-xl bg-slate-200" />
+            <div key={i} className="overflow-hidden rounded-xl border border-zinc-200/85 bg-white p-4">
+              <SkeletonBlock className="h-44 w-full" />
+              <SkeletonBlock className="mt-4 h-4 w-2/3" />
+              <SkeletonBlock className="mt-2 h-3 w-full" />
+              <SkeletonBlock className="mt-4 h-8 w-28" />
             </div>
           ))}
         </div>
       ) : businesses.length === 0 ? (
-        <div className="rounded-3xl border-2 border-dashed border-slate-300 bg-white px-8 py-16 text-center shadow-sm">
-          <p className="text-4xl">🏢</p>
-          <p className="mt-4 text-lg font-bold text-[#151138]">{t("salons.noAvailable")}</p>
-          <p className="mt-2 text-slate-600">{t("salons.noAvailableDesc")}</p>
-        </div>
-      ) : (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {businesses.map((business, index) => (
-            <article
-              key={business.branch_id ?? business.id}
-              className="stagger-enter group relative overflow-hidden rounded-3xl border border-slate-200 bg-white text-left shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-indigo-200/40"
-              style={{ animationDelay: `${260 + index * 90}ms` }}
+        <EmptyState icon={Store} title={t("salons.noAvailable")} description={t("salons.noAvailableDesc")} />
+      ) : filteredBusinesses.length === 0 ? (
+        <EmptyState
+          icon={Search}
+          title={filtrosCopy.sinResultados}
+          description={filtrosCopy.sinResultadosDesc}
+          action={
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("");
+                setFilterMode("all");
+              }}
+              className="h-9 rounded-lg border border-zinc-200 bg-white px-3.5 text-xs font-medium text-zinc-800 transition-colors duration-150 hover:bg-zinc-50"
             >
-              <button
-                type="button"
-                onClick={() => void toggleFavorite(business.id)}
-                className={`absolute left-3 top-3 z-10 h-8 w-8 rounded-full border border-white/40 bg-black/55 text-sm text-white backdrop-blur-sm transition hover:bg-black/70 ${
-                  favoriteLoadingId === business.id ? "opacity-60" : ""
-                }`}
-                aria-label={t("salons.favLabel")}
+              {filtrosCopy.limpiar}
+            </button>
+          }
+        />
+      ) : (
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {filteredBusinesses.map((business) => {
+            const isFav = favoriteIds.has(business.id);
+            return (
+              <article
+                key={business.branch_id ?? business.id}
+                className="group relative flex flex-col overflow-hidden rounded-xl border border-zinc-200/85 bg-white shadow-[0_1px_2px_rgba(24,24,27,0.04)] transition-colors duration-150 hover:border-zinc-300"
               >
-                {favoriteIds.has(business.id) ? "❤" : "♡"}
-              </button>
-
-              <div className="absolute right-3 top-3 z-10 rounded-full border border-white/40 bg-black/55 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-white backdrop-blur-sm">
-                {t("salons.verified")}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedBranchId(business.branch_id ?? null);
-                  setSelectedBusiness(business.id);
-                }}
-                className="block w-full"
-              >
-              <div className="relative h-48 overflow-hidden bg-linear-to-br from-indigo-100 to-purple-100">
-                {business.image_url ? (
-                  // La foto la sube el negocio y puede venir de cualquier host https: next/image pediría abrir
-                  // remotePatterns a todos. Se queda <img>.
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={urlArchivo(business.image_url)}
-                    alt={business.salon_name}
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+                <button
+                  type="button"
+                  onClick={() => void toggleFavorite(business.id)}
+                  className={`absolute left-3 top-3 z-10 inline-flex size-8 items-center justify-center rounded-lg border border-white/20 bg-zinc-950/60 text-white backdrop-blur-xs transition-colors duration-150 hover:bg-zinc-950/80 ${
+                    favoriteLoadingId === business.id ? "opacity-60" : ""
+                  }`}
+                  aria-label={t("salons.favLabel")}
+                  aria-pressed={isFav}
+                >
+                  <Heart
+                    className={`size-4 ${isFav ? "fill-[#f59e0b] text-[#f59e0b]" : "text-white"}`}
+                    strokeWidth={1.5}
+                    aria-hidden="true"
                   />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-4xl">💇</div>
-                )}
-                <div className="absolute inset-0 bg-linear-to-t from-black/35 via-black/0 to-transparent" />
-              </div>
+                </button>
 
-              <div className="p-6">
-                <h3 className="text-xl font-black text-[#151138] transition-colors group-hover:text-indigo-600">
-                  {business.salon_name || business.business_name}
-                </h3>
-                <p className="mt-2 line-clamp-2 text-sm text-slate-600">
-                  {business.description || t("salons.descriptionFallback")}
-                </p>
+                <span className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-md border border-white/20 bg-zinc-950/60 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-xs">
+                  <CheckCircle2 className="size-3 text-emerald-400" strokeWidth={1.5} aria-hidden="true" />
+                  {t("salons.verified")}
+                </span>
 
-                <div className="mt-4 inline-flex items-center gap-2 rounded-xl bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-600">
-                  <span>📍</span>
-                  <span>{getLocationSummary(business)}</span>
-                </div>
-                {!esReservable(business) ? (
-                  <p className="mt-3 inline-flex rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
-                    {t("salons.noSchedule")}
-                  </p>
-                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedBranchId(business.branch_id ?? null);
+                    setSelectedBusiness(business.id);
+                  }}
+                  className="flex flex-1 flex-col text-left"
+                >
+                  <div className="relative h-44 w-full overflow-hidden bg-zinc-100">
+                    {business.image_url ? (
+                      // La foto la sube el negocio y puede venir de cualquier host https: se mantiene <img>.
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={urlArchivo(business.image_url)} alt={business.salon_name} className="size-full object-cover" />
+                    ) : (
+                      <div className="flex size-full items-center justify-center text-zinc-400">
+                        <Store className="size-8" strokeWidth={1.5} aria-hidden="true" />
+                      </div>
+                    )}
+                  </div>
 
-                <div className="mt-4 flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-                    {t("salons.viewServices")}
-                  </span>
-                  <span className="text-lg transition-transform group-hover:translate-x-1">→</span>
-                </div>
-              </div>
-              </button>
-            </article>
-          ))}
+                  <div className="flex flex-1 flex-col p-5">
+                    <h3 className="text-base font-medium text-zinc-900">{business.salon_name || business.business_name}</h3>
+                    <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-zinc-500">
+                      {business.description || t("salons.descriptionFallback")}
+                    </p>
+
+                    <div className="mt-3 flex items-center gap-1.5 text-xs text-zinc-600">
+                      <MapPin className="size-3.5 shrink-0 text-zinc-400" strokeWidth={1.5} aria-hidden="true" />
+                      <span className="truncate">{getLocationSummary(business)}</span>
+                    </div>
+
+                    {!esReservable(business) ? (
+                      <p className="mt-3 w-fit rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                        {t("salons.noSchedule")}
+                      </p>
+                    ) : null}
+
+                    <div className="mt-auto flex items-center justify-between border-t border-zinc-100 pt-4 text-xs font-medium text-zinc-900">
+                      <span>{t("salons.viewServices")}</span>
+                      <ArrowRight className="size-3.5 text-zinc-500 transition-transform duration-150 group-hover:translate-x-0.5" strokeWidth={1.5} aria-hidden="true" />
+                    </div>
+                  </div>
+                </button>
+              </article>
+            );
+          })}
         </div>
       )}
 
-      {selectedBusiness && (
+      {selectedBusiness ? (
         <SalonModal
           businessId={selectedBusiness}
           initialBranchId={selectedBranchId}
-          // También al abrirlo desde Favoritos: se busca el salón en el catálogo
           reservable={esReservable(businesses.find((b) => b.id === selectedBusiness))}
           onClose={() => {
             setSelectedBusiness(null);
             setSelectedBranchId(null);
           }}
         />
-      )}
+      ) : null}
 
       {showOnboarding ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4 backdrop-blur-sm">
-          <div className="stagger-enter w-full max-w-xl rounded-3xl border border-slate-200 bg-white p-8 shadow-2xl" style={{ animationDelay: "60ms" }}>
-            <p className="text-xs font-bold uppercase tracking-widest text-indigo-600">{t("salons.welcomeBrand")}</p>
-            <h3 className="mt-2 text-3xl font-black text-[#151138]">{t("salons.welcomeTitle")}</h3>
-            <p className="mt-3 text-slate-600">{t("salons.welcomeSubtitle")}</p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 px-4 backdrop-blur-[2px]">
+          <div className="enter-soft w-full max-w-lg rounded-2xl border border-zinc-200 bg-white p-6 shadow-[0_12px_32px_rgba(24,24,27,0.12)] sm:p-7">
+            <p className="text-xs font-medium text-[#b45309]">{t("salons.welcomeBrand")}</p>
+            <h3 className="mt-1 text-2xl font-medium tracking-[-0.02em] text-zinc-900">{t("salons.welcomeTitle")}</h3>
+            <p className="mt-2 text-sm leading-6 text-zinc-600">{t("salons.welcomeSubtitle")}</p>
 
-            <div className="mt-5 space-y-2 rounded-2xl bg-slate-50 p-4 text-sm text-slate-700">
-              <p>✅ {t("salons.welcome1")}</p>
-              <p>✅ {t("salons.welcome2")}</p>
-              <p>✅ {t("salons.welcome3")}</p>
-            </div>
+            <ul className="mt-5 space-y-2.5 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-4 text-sm text-zinc-700">
+              {[t("salons.welcome1"), t("salons.welcome2"), t("salons.welcome3")].map((item) => (
+                <li key={item} className="flex items-start gap-2.5">
+                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#b45309]" strokeWidth={1.5} aria-hidden="true" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
 
-            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button
                 type="button"
                 onClick={() => setShowOnboarding(false)}
-                className="h-11 flex-1 rounded-xl border border-slate-300 font-semibold text-slate-700 transition hover:bg-slate-50"
+                className="h-10 rounded-lg border border-zinc-200 bg-white px-4 text-sm font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50"
               >
                 {t("salons.later")}
               </button>
               <button
                 type="button"
                 onClick={() => void completeOnboarding()}
-                className="h-11 flex-1 rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 font-bold text-white transition hover:shadow-lg"
+                className="h-10 rounded-lg bg-zinc-900 px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-zinc-800"
               >
                 {t("salons.start")}
               </button>

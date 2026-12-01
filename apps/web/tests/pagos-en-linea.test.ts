@@ -25,14 +25,17 @@ describe("pagosEnLineaDe", () => {
 describe("pantalla de Pagos", () => {
   const fuente = readFileSync(path.resolve(import.meta.dirname, "../app/(con-sesion)/dashboard/cliente/pagos/page.tsx"), "utf8");
 
-  it("toma pagosEnLinea de la respuesta y, sin él, cambia el formulario de tarjeta a efectivo", () => {
+  it("toma pagosEnLinea de la respuesta del backend", () => {
     expect(fuente).toContain("const enLinea = pagosEnLineaDe(payload);");
-    expect(fuente).toContain('current.provider === "card" ? { ...current, provider: "cash" } : current');
+    expect(fuente).toContain("setPagosEnLinea(enLinea);");
   });
 
-  it("la opción y el formulario de tarjeta solo aparecen con pagos en línea", () => {
-    expect(fuente).toContain('{pagosEnLinea ? <option value="card">');
-    expect(fuente).toContain('{form.provider === "card" && pagosEnLinea ? (');
+  it("el formulario de vincular tarjeta con Stripe solo aparece con pagos en línea", () => {
+    const stripeForm = fuente.indexOf("<StripeCardSetupForm");
+    const guardia = fuente.lastIndexOf("pagosEnLinea === false ? (", stripeForm);
+    expect(stripeForm).toBeGreaterThan(-1);
+    expect(guardia).toBeGreaterThan(-1);
+    expect(fuente.slice(guardia, stripeForm)).toContain("AVISO_PAGOS");
   });
 
   it("la recarga solo aparece con pagos en línea; sin ellos, el aviso", () => {

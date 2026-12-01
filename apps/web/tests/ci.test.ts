@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const raiz = path.resolve(import.meta.dirname, "../../..");
-const ci = readFileSync(path.join(raiz, ".github/workflows/ci.yml"), "utf8");
+const ci = readFileSync(path.join(raiz, ".github/workflows/ci.yml"), "utf8").replace(/\r\n/g, "\n");
 
 describe("CI", () => {
   it("corre en los PR a main y en los push a main", () => {

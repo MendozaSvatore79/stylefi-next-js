@@ -18,7 +18,7 @@ export type ServicioEditable = {
 };
 
 const campo =
-  "h-10 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none ring-emerald-300 focus:ring";
+  "h-10 w-full min-w-0 rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10";
 
 /**
  * Edición en línea de un servicio. Decisión de producto: cambiarlo de sucursal con citas próximas da 409 (el mensaje
@@ -102,7 +102,7 @@ export default function EditarServicio({
   };
 
   return (
-    <div data-editar-servicio className="mt-3 space-y-2 border-t border-slate-200 pt-3">
+    <div data-editar-servicio className="mt-3 space-y-2 border-t border-zinc-200 pt-3">
       <select value={form.branchId} onChange={cambiar("branchId")} className={campo} aria-label={en ? "Branch" : "Sucursal"}>
         <option value="">{en ? "Select a branch" : "Selecciona una sucursal"}</option>
         {sucursales.map((s) => (
@@ -147,14 +147,14 @@ export default function EditarServicio({
         </p>
       ) : null}
       <div className="flex flex-col gap-2 @sm:flex-row @sm:justify-end">
-        <button type="button" onClick={onCancelar} disabled={guardando} className="h-9 rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-70">
+        <button type="button" onClick={onCancelar} disabled={guardando} className="h-9 rounded-lg border border-zinc-200 bg-white px-4 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-60">
           {en ? "Cancel" : "Cancelar"}
         </button>
         <button
           type="button"
           onClick={() => void guardar()}
           disabled={guardando}
-          className="h-9 rounded-lg bg-emerald-700 px-4 text-xs font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-70"
+          className="h-9 rounded-lg bg-zinc-900 px-4 text-xs font-medium text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {guardando ? (en ? "Saving..." : "Guardando...") : en ? "Save changes" : "Guardar cambios"}
         </button>

@@ -1,10 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
-import { Building2, CreditCard, ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Building2,
+  CheckCircle2,
+  CreditCard,
+  Landmark,
+  ShieldCheck,
+} from "lucide-react";
 
 import AccountSecurityPanel from "@/components/account-security-panel";
+import Campo from "@/components/campo";
+import { EmptyState, PageHeader, SkeletonBlock, StatCard } from "@/components/ui/estado-interfaz";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/components/toast";
 import { api } from "@/lib/api";
 import { useLanguage } from "@/lib/language-context";
@@ -29,28 +40,36 @@ type BusinessProfile = {
   closing_hours: string | null;
 };
 
-type PayoutInfo = {
+type PayoutRecord = {
+  id: string;
+  amount: string | number;
+  bank_name: string;
+  account_holder: string;
+  clabe_masked: string;
+  rfc: string;
+  status: string;
+  reference_code: string;
+  notes: string | null;
+  created_at: string;
+};
+
+type PayoutResponse = {
   hasRfc: boolean;
   rfc: string | null;
-  grossOnlineRevenue: number;
-  totalWithdrawn: number;
-  availableBalance: number;
-  bankAccount: {
+  legalStatusMessage?: string;
+  balance?: {
+    available: number;
+    totalEarnedOnline: number;
+    totalWithdrawn: number;
+    currency: string;
+  };
+  bankAccount?: {
+    bank_name: string;
+    account_holder: string;
     clabe: string;
-    bankName: string;
-    holderName: string;
-    updatedAt?: string;
+    updated_at?: string;
   } | null;
-  withdrawals: Array<{
-    id: string;
-    amount: string | number;
-    clabe: string;
-    bankName: string;
-    holderName: string;
-    status: string;
-    reference: string;
-    createdAt: string;
-  }>;
+  payouts?: PayoutRecord[];
 };
 
 const BANCOS_ABM: Record<string, string> = {
@@ -69,10 +88,14 @@ const BANCOS_ABM: Record<string, string> = {
   "722": "Mercado Pago W",
 };
 
-function validarClabe18(clabeRaw: string): { valida: boolean; banco: string; error?: string } {
+function validarClabe18(clabeRaw: string, en: boolean): { valida: boolean; banco: string; error?: string } {
   const clabe = clabeRaw.replace(/\D/g, "");
   if (clabe.length !== 18) {
-    return { valida: false, banco: "", error: "La CLABE interbancaria debe tener exactamente 18 dígitos numéricos." };
+    return {
+      valida: false,
+      banco: "",
+      error: en ? "CLABE must have exactly 18 digits." : "La CLABE interbancaria debe tener exactamente 18 dígitos.",
+    };
   }
   const pesos = [3, 7, 1, 3, 7, 1, 3, 7, 1, 3, 7, 1, 3, 7, 1, 3, 7];
   let suma = 0;
@@ -81,41 +104,46 @@ function validarClabe18(clabeRaw: string): { valida: boolean; banco: string; err
   }
   const digitoControl = (10 - (suma % 10)) % 10;
   if (digitoControl !== Number(clabe[17])) {
-    return { valida: false, banco: "", error: "El dígito verificador de la CLABE interbancaria es inválido (Módulo 10 ABM)." };
+    return {
+      valida: false,
+      banco: "",
+      error: en
+        ? "Invalid CLABE check digit (ABM Modulo 10)."
+        : "El dígito verificador de la CLABE es inválido (Módulo 10 ABM).",
+    };
   }
   const prefijo = clabe.slice(0, 3);
-  return { valida: true, banco: BANCOS_ABM[prefijo] || `Institución Bancaria (${prefijo})` };
+  return { valida: true, banco: BANCOS_ABM[prefijo] || (en ? `Bank (${prefijo})` : `Institución bancaria (${prefijo})`) };
 }
 
+const INPUT_CLASS =
+  "h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition-colors duration-150 focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:opacity-60";
 
-/** Textos de la pantalla (antes solo en español). */
 const T = {
   seccion: { es: "Configuración", en: "Settings" },
   titulo: { es: "Ajustes del negocio", en: "Business settings" },
-  descripcion: { es: "Administra tu perfil de salón, horarios, seguridad y opciones de negocio.", en: "Manage your salon profile, hours, security and business options." },
+  descripcion: {
+    es: "Administra datos legales, RFC fiscal, seguridad de acceso y retiros bancarios SPEI.",
+    en: "Manage legal business details, SAT tax ID (RFC), account security, and SPEI payouts.",
+  },
   perfil: { es: "Perfil", en: "Profile" },
-  datosSalon: { es: "Datos del salón", en: "Salon details" },
   seguridad: { es: "Seguridad", en: "Security" },
-  accesoContrasena: { es: "Acceso y contraseña", en: "Access and password" },
-  facturacion: { es: "Retiros y CLABE", en: "Withdrawals & CLABE" },
-  pagosPlanes: { es: "Fondos Stripe y banco", en: "Stripe funds & bank" },
+  facturacion: { es: "Retiros y CLABE", en: "Payouts & CLABE" },
   datosNegocio: { es: "Datos del negocio", en: "Business details" },
-  porSucursal: { es: "El nombre, la dirección, el horario y la foto que ven los clientes son los de cada sucursal.", en: "The name, address, hours and photo clients see are those of each branch." },
-  principal: { es: "Sucursal principal", en: "Main branch" },
-  sinSucursales: { es: "Todavía no tienes sucursales.", en: "You don't have any branches yet." },
-  editarSucursales: { es: "Editar en Sucursales", en: "Edit in Branches" },
-  infoCuenta: { es: "Información de la cuenta", en: "Account information" },
+  porSucursal: {
+    es: "El nombre público, dirección, horario y fotografía de cada establecimiento se editan en Sucursales.",
+    en: "Public name, address, hours, and photo are managed per branch under Branches.",
+  },
+  principal: { es: "Sucursal principal", en: "Primary branch" },
+  sinSucursales: { es: "Todavía no tienes sucursales registradas.", en: "You have no registered branches yet." },
+  editarSucursales: { es: "Ir a Sucursales", en: "Go to Branches" },
+  infoCuenta: { es: "Información fiscal y de contacto", en: "Tax and contact information" },
   nombreLegal: { es: "Nombre legal del negocio", en: "Legal business name" },
   telefonoContacto: { es: "Teléfono de contacto", en: "Contact phone" },
-  telefonoPlaceholder: { es: "Teléfono (10 dígitos)", en: "Phone (10 digits)" },
+  telefonoPlaceholder: { es: "10 dígitos", en: "10 digits" },
   accesoSeguridad: { es: "Acceso y seguridad", en: "Access and security" },
-  seguridadDesc: { es: "Administra tu contraseña, métodos de acceso y opciones de eliminación de cuenta.", en: "Manage your password, sign-in methods and account deletion options." },
-  pagosSuscripcion: { es: "Pagos y suscripción", en: "Payments and subscription" },
-  facturacionDesc: { es: "Aquí verás tu plan y tus pagos cuando estén disponibles.", en: "Your plan and payments will appear here once they're available." },
-  proximamente: { es: "Próximamente", en: "Coming soon" },
-  proximamenteDesc: { es: "Los planes y la facturación para negocios llegarán pronto.", en: "Plans and billing for businesses are coming soon." },
   revisaFormulario: { es: "Revisa el formulario", en: "Check the form" },
-  noSeGuardoPerfil: { es: "No se pudo guardar el perfil.", en: "The profile could not be saved." },
+  noSeGuardoPerfil: { es: "No se pudo guardar el perfil.", en: "Could not save profile." },
   perfilActualizado: { es: "Perfil actualizado", en: "Profile updated" },
   perfilActualizadoDesc: { es: "Tus datos de negocio se guardaron correctamente.", en: "Your business details were saved." },
   noSeGuardo: { es: "No se pudo guardar", en: "Could not save" },
@@ -124,17 +152,23 @@ const T = {
 
 export default function NegocioConfiguracionPage() {
   const { language } = useLanguage();
+  const en = language === "en";
   const { showToast } = useToast();
+
   const [activeSection, setActiveSection] = useState<"profile" | "security" | "billing">("profile");
   const [isSaving, setIsSaving] = useState(false);
-  /** Sucursal principal en solo lectura: los datos del salón se editan en Sucursales (lo que ve el cliente). */
-  const [primaryBranch, setPrimaryBranch] = useState<{ id: string; branch_name: string; validation_status: string; address: string | null; city: string | null } | null>(null);
+  const [primaryBranch, setPrimaryBranch] = useState<{
+    id: string;
+    branch_name: string;
+    validation_status: string;
+    address: string | null;
+    city: string | null;
+  } | null>(null);
   const [cargado, setCargado] = useState(false);
-  /** Teléfono como se cargó: si no se toca, se acepta aunque no cumpla el formato nuevo (igual que el backend). */
   const [telefonoGuardado, setTelefonoGuardado] = useState("");
   const [hasRfc, setHasRfc] = useState(false);
-  const [payoutInfo, setPayoutInfo] = useState<PayoutInfo | null>(null);
-  const [clabeForm, setClabeForm] = useState({ clabe: "", holderName: "", bankName: "" });
+  const [payoutInfo, setPayoutInfo] = useState<PayoutResponse | null>(null);
+  const [clabeForm, setClabeForm] = useState({ clabe: "", accountHolder: "", bankName: "" });
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [isSavingClabe, setIsSavingClabe] = useState(false);
   const [isWithdrawing, setIsWithdrawing] = useState(false);
@@ -156,76 +190,91 @@ export default function NegocioConfiguracionPage() {
     closingHours: "",
   });
 
-  const loadPayouts = async (currentRfc?: string | null) => {
+  const loadPayouts = useCallback(async (currentRfc?: string | null) => {
     try {
       const res = await api("/api/business/payouts", { cache: "no-store" });
       if (res.ok) {
-        const data = (await res.json()) as PayoutInfo;
+        const data = (await res.json()) as PayoutResponse;
         setPayoutInfo(data);
         if (data.bankAccount) {
           setClabeForm({
             clabe: data.bankAccount.clabe || "",
-            holderName: data.bankAccount.holderName || "",
-            bankName: data.bankAccount.bankName || "",
+            accountHolder: data.bankAccount.account_holder || "",
+            bankName: data.bankAccount.bank_name || "",
           });
         }
         return;
       }
     } catch {
-      // Fallback local si el backend remoto aún no expone /api/business/payouts
+      // Mantiene estado previo si falla temporalmente
     }
-    const rfcVal = (currentRfc ?? form.rfc).trim().toUpperCase();
+    const rfcVal = (currentRfc ?? "").trim().toUpperCase();
     setPayoutInfo((prev) =>
       prev ?? {
         hasRfc: rfcVal.length >= 12,
         rfc: rfcVal || null,
-        grossOnlineRevenue: 0,
-        totalWithdrawn: 0,
-        availableBalance: 0,
+        balance: { available: 0, totalEarnedOnline: 0, totalWithdrawn: 0, currency: "MXN" },
         bankAccount: null,
-        withdrawals: [],
+        payouts: [],
       },
     );
-  };
+  }, []);
 
   useEffect(() => {
+    let active = true;
     void (async () => {
-      const response = await api("/api/business/profile", { cache: "no-store" });
-      if (!response.ok) {
-        return;
-      }
+      try {
+        const response = await api("/api/business/profile", { cache: "no-store" });
+        if (!active) return;
+        if (!response.ok) {
+          showToast({
+            type: "error",
+            title: en ? "Could not load settings" : "No se pudo cargar la configuración",
+          });
+          setCargado(true);
+          return;
+        }
 
-      const payload = (await response.json()) as { profile: BusinessProfile | null; primaryBranch?: typeof primaryBranch };
-      setPrimaryBranch(payload.primaryBranch ?? null);
-      setCargado(true);
-      if (!payload.profile) {
-        return;
-      }
+        const payload = (await response.json()) as { profile: BusinessProfile | null; primaryBranch?: typeof primaryBranch };
+        setPrimaryBranch(payload.primaryBranch ?? null);
+        setCargado(true);
+        if (!payload.profile) return;
 
-      const rfcLoaded = (payload.profile.rfc ?? "").trim().toUpperCase();
-      setTelefonoGuardado(payload.profile.phone ?? "");
-      setHasRfc(Boolean(payload.profile.has_rfc || rfcLoaded.length >= 12));
-      setForm({
-        businessName: payload.profile.business_name ?? "",
-        phone: payload.profile.phone ?? "",
-        rfc: rfcLoaded,
-        salonName: payload.profile.salon_name ?? "",
-        description: payload.profile.description ?? "",
-        address: payload.profile.address ?? "",
-        city: payload.profile.city ?? "",
-        state: payload.profile.state ?? "",
-        postalCode: payload.profile.postal_code ?? "",
-        latitude: payload.profile.latitude ?? "",
-        longitude: payload.profile.longitude ?? "",
-        website: payload.profile.website ?? "",
-        imageUrl: payload.profile.image_url ?? "",
-        openingHours: payload.profile.opening_hours ?? "",
-        closingHours: payload.profile.closing_hours ?? "",
-      });
-      await loadPayouts(rfcLoaded);
+        const rfcLoaded = (payload.profile.rfc ?? "").trim().toUpperCase();
+        setTelefonoGuardado(payload.profile.phone ?? "");
+        setHasRfc(Boolean(payload.profile.has_rfc || rfcLoaded.length >= 12));
+        setForm({
+          businessName: payload.profile.business_name ?? "",
+          phone: payload.profile.phone ?? "",
+          rfc: rfcLoaded,
+          salonName: payload.profile.salon_name ?? "",
+          description: payload.profile.description ?? "",
+          address: payload.profile.address ?? "",
+          city: payload.profile.city ?? "",
+          state: payload.profile.state ?? "",
+          postalCode: payload.profile.postal_code ?? "",
+          latitude: payload.profile.latitude ?? "",
+          longitude: payload.profile.longitude ?? "",
+          website: payload.profile.website ?? "",
+          imageUrl: payload.profile.image_url ?? "",
+          openingHours: payload.profile.opening_hours ?? "",
+          closingHours: payload.profile.closing_hours ?? "",
+        });
+        await loadPayouts(rfcLoaded);
+      } catch {
+        if (active) {
+          showToast({
+            type: "error",
+            title: en ? "Connection error" : "Error de conexión",
+          });
+          setCargado(true);
+        }
+      }
     })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [en, loadPayouts, showToast]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -233,12 +282,14 @@ export default function NegocioConfiguracionPage() {
     if (rfcClean && !/^[A-Z&Ñ]{3,4}\d{6}[A-Z0-9]{3}$/.test(rfcClean)) {
       showToast({
         type: "error",
-        title: "RFC inválido",
-        message: "Ingresa un RFC válido de 12 o 13 caracteres (persona física o moral) emitido por el SAT.",
+        title: en ? "Invalid RFC" : "RFC inválido",
+        message: en
+          ? "Enter a valid 12 or 13 character Mexican tax ID (RFC)."
+          : "Ingresa un RFC válido de 12 o 13 caracteres emitido por el SAT.",
       });
       return;
     }
-    // Mismos límites y formatos que el backend (lib/validacion.ts)
+
     const errorDeCampos = primerError(
       errorTexto(form.businessName, { es: "El nombre legal del negocio", en: "The legal name" }, LIMITES.nombreLegal, language),
       form.phone === telefonoGuardado ? null : errorTelefono(form.phone, language),
@@ -272,10 +323,8 @@ export default function NegocioConfiguracionPage() {
         }),
       });
 
-      const payload = (await response.json()) as { error?: string; rfc?: string | null; has_rfc?: boolean };
-      if (!response.ok) {
-        throw new Error(payload.error ?? T.noSeGuardoPerfil[language]);
-      }
+      const payload = (await response.json()) as { error?: string; has_rfc?: boolean };
+      if (!response.ok) throw new Error(payload.error ?? T.noSeGuardoPerfil[language]);
 
       const nuevoHasRfc = Boolean(payload.has_rfc ?? rfcClean.length >= 12);
       setHasRfc(nuevoHasRfc);
@@ -286,7 +335,9 @@ export default function NegocioConfiguracionPage() {
         type: "success",
         title: T.perfilActualizado[language],
         message: nuevoHasRfc
-          ? "Datos del negocio y RFC fiscal guardados. Pagos con Stripe y retiros CLABE habilitados."
+          ? en
+            ? "Business details and RFC saved. Online payments and CLABE payouts enabled."
+            : "Datos del negocio y RFC fiscal guardados. Pagos en línea y retiros CLABE habilitados."
           : T.perfilActualizadoDesc[language],
       });
     } catch (error) {
@@ -305,18 +356,24 @@ export default function NegocioConfiguracionPage() {
     if (!hasRfc) {
       showToast({
         type: "error",
-        title: "RFC requerido por ley",
-        message: "Debes registrar tu RFC fiscal en la pestaña Perfil antes de vincular una cuenta CLABE.",
+        title: en ? "RFC required" : "RFC requerido",
+        message: en
+          ? "Register your tax ID (RFC) in the Profile tab before linking a CLABE account."
+          : "Registra tu RFC en la pestaña Perfil antes de vincular una cuenta CLABE.",
       });
       return;
     }
-    const check = validarClabe18(clabeForm.clabe);
+    const check = validarClabe18(clabeForm.clabe, en);
     if (!check.valida) {
-      showToast({ type: "error", title: "CLABE inválida", message: check.error ?? "Verifica los 18 dígitos." });
+      showToast({ type: "error", title: en ? "Invalid CLABE" : "CLABE inválida", message: check.error });
       return;
     }
-    if (!clabeForm.holderName.trim()) {
-      showToast({ type: "error", title: "Titular requerido", message: "Ingresa el nombre completo o razón social del titular de la cuenta." });
+    if (!clabeForm.accountHolder.trim()) {
+      showToast({
+        type: "error",
+        title: en ? "Account holder required" : "Titular requerido",
+        message: en ? "Enter the account holder's full name or legal name." : "Ingresa el nombre completo o razón social del titular.",
+      });
       return;
     }
 
@@ -327,25 +384,24 @@ export default function NegocioConfiguracionPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           clabe: clabeForm.clabe.replace(/\D/g, ""),
-          holderName: clabeForm.holderName.trim(),
+          accountHolder: clabeForm.accountHolder.trim(),
           bankName: clabeForm.bankName.trim() || check.banco,
         }),
       });
       const payload = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        throw new Error(payload.error ?? "No se pudo guardar la cuenta CLABE.");
-      }
+      if (!res.ok) throw new Error(payload.error ?? T.noSeGuardo[language]);
+
       showToast({
         type: "success",
-        title: "Cuenta CLABE vinculada",
-        message: `CLABE verificada (${check.banco}) guardada para tus retiros.`,
+        title: en ? "CLABE account saved" : "Cuenta CLABE vinculada",
+        message: en ? `Verified CLABE (${check.banco}) saved for SPEI payouts.` : `CLABE verificada (${check.banco}) guardada para tus retiros.`,
       });
       await loadPayouts(form.rfc);
     } catch (error) {
       showToast({
         type: "error",
-        title: "No se pudo vincular CLABE",
-        message: error instanceof Error ? error.message : "Inténtalo de nuevo.",
+        title: en ? "Could not save CLABE" : "No se pudo vincular CLABE",
+        message: error instanceof Error ? error.message : T.intentaDeNuevo[language],
       });
     } finally {
       setIsSavingClabe(false);
@@ -357,8 +413,8 @@ export default function NegocioConfiguracionPage() {
     if (!hasRfc) {
       showToast({
         type: "error",
-        title: "Retiros bloqueados (Sin RFC)",
-        message: "Por disposición fiscal, registra tu RFC en la pestaña Perfil para poder retirar ganancias.",
+        title: en ? "Withdrawals locked (no RFC)" : "Retiros bloqueados (sin RFC)",
+        message: en ? "Register your RFC in the Profile tab to enable payouts." : "Registra tu RFC en Perfil para habilitar retiros.",
       });
       return;
     }
@@ -366,8 +422,8 @@ export default function NegocioConfiguracionPage() {
     if (!Number.isFinite(amount) || amount < 50) {
       showToast({
         type: "error",
-        title: "Monto inválido",
-        message: "El monto mínimo de retiro SPEI es de $50.00 MXN.",
+        title: en ? "Invalid amount" : "Monto inválido",
+        message: en ? "Minimum SPEI withdrawal is $50.00 MXN." : "El monto mínimo de retiro SPEI es de $50.00 MXN.",
       });
       return;
     }
@@ -379,197 +435,172 @@ export default function NegocioConfiguracionPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ amount }),
       });
-      const payload = (await res.json().catch(() => ({}))) as { error?: string; withdrawal?: { reference?: string } };
-      if (!res.ok) {
-        throw new Error(payload.error ?? "No se pudo procesar el retiro.");
-      }
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        payout?: { reference_code?: string };
+      };
+      if (!res.ok) throw new Error(payload.error ?? (en ? "Could not process withdrawal." : "No se pudo procesar el retiro."));
+
       setWithdrawAmount("");
+      const ref = payload.payout?.reference_code ?? "SPEI";
       showToast({
         type: "success",
-        title: "Retiro SPEI procesado",
-        message: `Se transfirieron $${amount.toFixed(2)} MXN a tu cuenta CLABE (${payload.withdrawal?.reference ?? "SPEI"}).`,
+        title: en ? "SPEI payout processed" : "Retiro SPEI procesado",
+        message: en
+          ? `Transferred $${amount.toFixed(2)} MXN to your CLABE (${ref}).`
+          : `Se transfirieron $${amount.toFixed(2)} MXN a tu cuenta CLABE (${ref}).`,
       });
       await loadPayouts(form.rfc);
     } catch (error) {
       showToast({
         type: "error",
-        title: "No se pudo retirar",
-        message: error instanceof Error ? error.message : "Inténtalo de nuevo.",
+        title: en ? "Withdrawal failed" : "No se pudo retirar",
+        message: error instanceof Error ? error.message : T.intentaDeNuevo[language],
       });
     } finally {
       setIsWithdrawing(false);
     }
   };
 
+  const available = Number(payoutInfo?.balance?.available ?? 0);
+  const grossOnline = Number(payoutInfo?.balance?.totalEarnedOnline ?? 0);
+  const withdrawn = Number(payoutInfo?.balance?.totalWithdrawn ?? 0);
+  const payouts = payoutInfo?.payouts ?? [];
+  const savedBank = payoutInfo?.bankAccount ?? null;
+
+  const branchStatusLabel = (status: string) => {
+    if (status === "approved") return en ? "Approved" : "Aprobada";
+    if (status === "rejected") return en ? "Rejected" : "Rechazada";
+    return en ? "Pending review" : "Pendiente de aprobación";
+  };
+
+  const fechaFormatter = new Intl.DateTimeFormat(en ? "en-US" : "es-MX", {
+    timeZone: "America/Mexico_City",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
   return (
     <section className="space-y-6">
-      <article className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{T.seccion[language]}</p>
-        <h2 className="mt-2 text-2xl font-black text-[#151138]">{T.titulo[language]}</h2>
-        <p className="mt-3 max-w-2xl text-sm text-slate-600">
-          {T.descripcion[language]}
-        </p>
+      <PageHeader meta={T.seccion[language]} title={T.titulo[language]} description={T.descripcion[language]} />
 
-        <div className="mt-6 grid grid-cols-3 gap-2 sm:gap-3">
-          <button
-            type="button"
-            onClick={() => setActiveSection("profile")}
-            className={`group relative overflow-hidden rounded-2xl border-2 px-2 py-3 text-center sm:px-4 sm:py-4 transition-all ${
-              activeSection === "profile"
-                ? "border-emerald-600 bg-emerald-50 shadow-md"
-                : "border-slate-200 bg-slate-50 hover:border-slate-300 hover:bg-white"
-            }`}
-          >
-            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-emerald-600">
-              <Building2 className="size-5" />
-            </div>
-            <p className={`mt-2 text-xs font-semibold wrap-break-word transition sm:text-sm ${
-              activeSection === "profile" ? "text-emerald-700" : "text-slate-700 group-hover:text-slate-900"
-            }`}>
-              {T.perfil[language]}
-            </p>
-            <p className={`mt-1 text-xs transition ${
-              activeSection === "profile" ? "text-emerald-800" : "text-slate-600"
-            }`}>
-              {T.datosSalon[language]}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveSection("security")}
-            className={`group relative overflow-hidden rounded-2xl border-2 px-2 py-3 text-center sm:px-4 sm:py-4 transition-all ${
-              activeSection === "security"
-                ? "border-emerald-600 bg-emerald-50 shadow-md"
-                : "border-slate-200 bg-slate-50 hover:border-slate-300 hover:bg-white"
-            }`}
-          >
-            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-emerald-600">
-              <ShieldCheck className="size-5" />
-            </div>
-            <p className={`mt-2 text-xs font-semibold wrap-break-word transition sm:text-sm ${
-              activeSection === "security" ? "text-emerald-700" : "text-slate-700 group-hover:text-slate-900"
-            }`}>
-              {T.seguridad[language]}
-            </p>
-            <p className={`mt-1 text-xs transition ${
-              activeSection === "security" ? "text-emerald-800" : "text-slate-600"
-            }`}>
-              {T.accesoContrasena[language]}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveSection("billing")}
-            className={`group relative overflow-hidden rounded-2xl border-2 px-2 py-3 text-center sm:px-4 sm:py-4 transition-all ${
-              activeSection === "billing"
-                ? "border-emerald-600 bg-emerald-50 shadow-md"
-                : "border-slate-200 bg-slate-50 hover:border-slate-300 hover:bg-white"
-            }`}
-          >
-            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-emerald-600">
-              <CreditCard className="size-5" />
-            </div>
-            <p className={`mt-2 text-xs font-semibold wrap-break-word transition sm:text-sm ${
-              activeSection === "billing" ? "text-emerald-700" : "text-slate-700 group-hover:text-slate-900"
-            }`}>
-              {T.facturacion[language]}
-            </p>
-            <p className={`mt-1 text-xs transition ${
-              activeSection === "billing" ? "text-emerald-800" : "text-slate-600"
-            }`}>
-              {T.pagosPlanes[language]}
-            </p>
-          </button>
-        </div>
-      </article>
+      <div className="inline-flex flex-wrap rounded-lg bg-zinc-100 p-1">
+        {(
+          [
+            { id: "profile", label: T.perfil[language], icon: Building2 },
+            { id: "billing", label: T.facturacion[language], icon: CreditCard },
+            { id: "security", label: T.seguridad[language], icon: ShieldCheck },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeSection === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveSection(tab.id)}
+              className={`inline-flex h-9 items-center gap-2 rounded-md px-3.5 text-sm font-medium transition-colors duration-150 ${
+                active ? "bg-white text-zinc-900 shadow-[0_1px_2px_rgba(24,24,27,0.06)]" : "text-zinc-600 hover:text-zinc-900"
+              }`}
+            >
+              <Icon className="size-4 text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
 
       {activeSection === "profile" ? (
-        <article className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-start gap-4 mb-6">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
-              <Building2 className="size-8" />
-            </div>
-            <div className="flex-1">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{T.perfil[language]}</p>
-              <h3 className="mt-2 text-xl font-black text-[#151138]">{T.datosNegocio[language]}</h3>
-              <p className="mt-2 text-sm text-slate-600">
-                {T.porSucursal[language]}
-              </p>
-            </div>
+        <article className="space-y-6 rounded-xl border border-zinc-200/85 bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+          <div>
+            <h3 className="text-lg font-medium text-zinc-900">{T.datosNegocio[language]}</h3>
+            <p className="mt-1 text-sm text-zinc-500">{T.porSucursal[language]}</p>
           </div>
 
-          <div data-sucursal-principal className="mb-6 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-indigo-700">{T.principal[language]}</p>
-            {primaryBranch ? (
-              <>
-                <p className="mt-1 text-lg font-bold text-[#151138]">{primaryBranch.branch_name}</p>
-                <p className="text-sm text-slate-600">
-                  {[primaryBranch.address, primaryBranch.city].filter(Boolean).join(" · ") || "Sin dirección"}
-                  {" · "}
-                  {primaryBranch.validation_status === "approved"
-                    ? "Aprobada"
-                    : primaryBranch.validation_status === "rejected"
-                      ? "Rechazada"
-                      : "Pendiente de aprobación"}
-                </p>
-              </>
-            ) : cargado ? (
-              <p className="mt-1 text-sm text-slate-600">{T.sinSucursales[language]}</p>
-            ) : null}
-            <Link href="/dashboard/negocio/sucursales" className="mt-2 inline-block text-sm font-semibold text-indigo-700 underline">
+          <div data-sucursal-principal className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-4">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-zinc-500">{T.principal[language]}</p>
+              {!cargado ? (
+                <SkeletonBlock className="mt-2 h-5 w-48" />
+              ) : primaryBranch ? (
+                <>
+                  <p className="mt-1 text-sm font-medium text-zinc-900">{primaryBranch.branch_name}</p>
+                  <p className="text-xs text-zinc-500">
+                    {[primaryBranch.address, primaryBranch.city].filter(Boolean).join(" · ") || (en ? "No address" : "Sin dirección")}
+                    {" · "}
+                    {branchStatusLabel(primaryBranch.validation_status)}
+                  </p>
+                </>
+              ) : (
+                <p className="mt-1 text-sm text-zinc-500">{T.sinSucursales[language]}</p>
+              )}
+            </div>
+            <Link
+              href="/dashboard/negocio/sucursales"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-800 transition-colors duration-150 hover:bg-zinc-50"
+            >
               {T.editarSucursales[language]}
+              <ArrowRight className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
             </Link>
           </div>
 
-          {/* Los demás campos de stylehub_business_info no los leía nadie más (ni el catálogo ni el admin) y se
-              quitaron de la pantalla (decisión de producto). Se siguen enviando con su valor guardado para no borrarlos. */}
-          <form className="space-y-6" onSubmit={handleSubmit}>
-            <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <p className="text-sm font-semibold text-slate-700">{T.infoCuenta[language]}</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="text-xs font-medium text-slate-600">
-                  {T.nombreLegal[language]}
+          <form className="space-y-5" onSubmit={handleSubmit}>
+            <div className="space-y-4 rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-5">
+              <p className="text-sm font-medium text-zinc-900">{T.infoCuenta[language]}</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Campo etiqueta={T.nombreLegal[language]}>
                   <input
                     value={form.businessName}
                     onChange={(event) => setForm((current) => ({ ...current, businessName: event.target.value }))}
                     maxLength={LIMITES.nombreLegal}
                     placeholder={T.nombreLegal[language]}
-                    className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring"
+                    className={INPUT_CLASS}
                   />
-                </label>
-                <label className="text-xs font-medium text-slate-600">
-                  {T.telefonoContacto[language]}
+                </Campo>
+                <Campo etiqueta={T.telefonoContacto[language]}>
                   <input
                     value={form.phone}
                     onChange={(event) => setForm((current) => ({ ...current, phone: limpiarTelefono(event.target.value) }))}
                     inputMode="numeric"
                     autoComplete="tel"
                     placeholder={T.telefonoPlaceholder[language]}
-                    className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring"
+                    className={`${INPUT_CLASS} font-mono tabular-nums`}
                   />
-                </label>
+                </Campo>
               </div>
 
               <div>
-                <label className="text-xs font-medium text-slate-600">
-                  RFC fiscal (SAT) — Requerido para pagos en línea con Stripe y retiros CLABE
+                <Campo
+                  etiqueta={
+                    en
+                      ? "Tax ID (RFC) · Required for online Stripe payments and CLABE payouts"
+                      : "RFC fiscal (SAT) · Requerido para pagos en línea y retiros CLABE"
+                  }
+                >
                   <input
                     value={form.rfc}
                     onChange={(event) => setForm((current) => ({ ...current, rfc: event.target.value.toUpperCase() }))}
                     maxLength={13}
-                    placeholder="Ej. ABC210514XY9"
-                    className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm uppercase text-slate-900 outline-none ring-emerald-300 focus:ring"
+                    placeholder="ABC210514XY9"
+                    className={`${INPUT_CLASS} font-mono uppercase`}
                   />
-                </label>
+                </Campo>
+
                 {hasRfc ? (
-                  <p className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
-                    ✓ RFC fiscal registrado ({form.rfc}). Tus clientes pueden pagarte en línea con saldo Stripe y puedes retirar tus ganancias a tu cuenta CLABE.
+                  <p className="mt-2 flex items-start gap-2 rounded-lg border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900">
+                    <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-700" strokeWidth={1.5} aria-hidden="true" />
+                    <span>
+                      {en
+                        ? `Registered RFC (${form.rfc}). Clients can pay online and SPEI payouts are unlocked.`
+                        : `RFC registrado (${form.rfc}). Tus clientes pueden pagar en línea y tienes habilitados los retiros SPEI.`}
+                    </span>
                   </p>
                 ) : (
-                  <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                    <strong>Aviso legal (SAT):</strong> Sin RFC registrado, tus clientes solo podrán pagarte en efectivo en sucursal (pago en línea con Stripe inhabilitado) y no podrás retirar ganancias bancarias.
+                  <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs leading-5 text-amber-900">
+                    <strong className="font-medium">{en ? "Tax notice (SAT):" : "Aviso fiscal (SAT):"}</strong>{" "}
+                    {en
+                      ? "Without a registered RFC, clients can only pay in cash at your branch and bank withdrawals remain disabled."
+                      : "Sin RFC registrado, tus clientes solo podrán pagar en efectivo en sucursal y los retiros bancarios permanecerán deshabilitados."}
                   </p>
                 )}
               </div>
@@ -578,89 +609,63 @@ export default function NegocioConfiguracionPage() {
             <button
               type="submit"
               disabled={isSaving}
-              className="inline-flex h-11 items-center justify-center rounded-xl bg-emerald-700 px-5 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-70"
+              className="inline-flex h-10 items-center justify-center rounded-lg bg-zinc-900 px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-zinc-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isSaving ? "Guardando..." : "Guardar cambios"}
+              {isSaving ? (en ? "Saving..." : "Guardando...") : en ? "Save changes" : "Guardar cambios"}
             </button>
           </form>
         </article>
       ) : null}
 
-      {activeSection === "security" ? (
-        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-start gap-4 mb-6">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-100 text-amber-600">
-              <ShieldCheck className="size-8" />
-            </div>
-            <div className="flex-1">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{T.seguridad[language]}</p>
-              <h3 className="mt-2 text-xl font-black text-[#151138]">{T.accesoSeguridad[language]}</h3>
-              <p className="mt-2 text-sm text-slate-600">
-                {T.seguridadDesc[language]}
-              </p>
-            </div>
-          </div>
-          <AccountSecurityPanel title="" />
-        </div>
-      ) : null}
-
       {activeSection === "billing" ? (
-        <article className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-start gap-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-100 text-blue-600">
-              <CreditCard className="size-8" />
-            </div>
-            <div className="flex-1">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Finanzas y Retiros SPEI</p>
-              <h3 className="mt-2 text-xl font-black text-[#151138]">Retiro de ganancias en línea (CLABE 18 dígitos)</h3>
-              <p className="mt-2 text-sm text-slate-600">
-                Vincula tu CLABE interbancaria verificada y transfiere las ganancias cobradas en línea con Stripe directamente a tu cuenta bancaria.
-              </p>
-            </div>
-          </div>
-
+        <div className="space-y-6">
           {!hasRfc ? (
-            <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-900">
-              <p className="font-bold">⚠️ Retiros y pagos con tarjeta bloqueados por falta de RFC fiscal</p>
-              <p className="mt-1">
-                Por cumplimiento legal y tributario ante el SAT, mientras no registres un RFC válido en tu perfil de negocio, a tus clientes se les deshabilita el pago en línea con Stripe (solo efectivo en sucursal) y no puedes vincular cuenta CLABE ni retirar fondos.
-              </p>
-              <button
-                type="button"
-                onClick={() => setActiveSection("profile")}
-                className="mt-3 inline-flex h-10 items-center justify-center rounded-xl bg-amber-800 px-4 text-xs font-bold text-white transition hover:bg-amber-900"
-              >
-                Ir a Perfil para registrar mi RFC →
-              </button>
+            <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50/70 p-5 text-sm text-amber-900">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" strokeWidth={1.5} aria-hidden="true" />
+                <div>
+                  <p className="font-medium text-amber-950">
+                    {en ? "Payouts locked until RFC is registered" : "Retiros bloqueados por falta de RFC fiscal"}
+                  </p>
+                  <p className="mt-1 text-xs leading-5">
+                    {en
+                      ? "Register your valid SAT tax ID (RFC) in the Profile tab to unlock online payments and CLABE withdrawals."
+                      : "Registra un RFC válido en la pestaña Perfil para habilitar pagos en línea y vincular tu cuenta CLABE."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection("profile")}
+                    className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-lg bg-zinc-900 px-3 text-xs font-medium text-white transition-colors duration-150 hover:bg-zinc-800"
+                  >
+                    {en ? "Go to Profile to add RFC" : "Ir a Perfil para registrar RFC"}
+                    <ArrowRight className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
             </div>
           ) : null}
 
           <div className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Disponible para retiro</p>
-              <p className="mt-2 text-2xl font-black text-emerald-700">
-                ${Number(payoutInfo?.availableBalance ?? 0).toFixed(2)} MXN
-              </p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Ingresos en línea (Stripe)</p>
-              <p className="mt-2 text-2xl font-black text-[#151138]">
-                ${Number(payoutInfo?.grossOnlineRevenue ?? 0).toFixed(2)} MXN
-              </p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Total retirado</p>
-              <p className="mt-2 text-2xl font-black text-slate-700">
-                ${Number(payoutInfo?.totalWithdrawn ?? 0).toFixed(2)} MXN
-              </p>
-            </div>
+            <StatCard label={en ? "Available for payout" : "Disponible para retiro"} value={`$${available.toFixed(2)}`} accent loading={!cargado} />
+            <StatCard label={en ? "Online revenue (MXN)" : "Ingresos en línea (MXN)"} value={`$${grossOnline.toFixed(2)}`} loading={!cargado} />
+            <StatCard label={en ? "Total withdrawn (MXN)" : "Total retirado (MXN)"} value={`$${withdrawn.toFixed(2)}`} loading={!cargado} />
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <form onSubmit={handleSaveClabe} className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-5">
-              <p className="text-sm font-bold text-[#151138]">Cuenta bancaria CLABE (18 dígitos)</p>
-              <label className="block text-xs font-medium text-slate-600">
-                CLABE interbancaria (18 dígitos)
+            <form
+              onSubmit={handleSaveClabe}
+              className="space-y-4 rounded-xl border border-zinc-200/85 bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]"
+            >
+              <div>
+                <h3 className="text-base font-medium text-zinc-900">
+                  {en ? "CLABE bank account (18 digits)" : "Cuenta bancaria CLABE (18 dígitos)"}
+                </h3>
+                <p className="mt-1 text-xs text-zinc-500">
+                  {en ? "Validated with Banxico ABM Modulo 10 checksum." : "Validada con dígito verificador Módulo 10 ABM."}
+                </p>
+              </div>
+
+              <Campo etiqueta={en ? "18-digit CLABE" : "CLABE interbancaria (18 dígitos)"}>
                 <input
                   value={clabeForm.clabe}
                   disabled={!hasRfc}
@@ -676,78 +681,170 @@ export default function NegocioConfiguracionPage() {
                   inputMode="numeric"
                   maxLength={18}
                   placeholder="012180001234567899"
-                  className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm text-slate-900 outline-none ring-emerald-300 focus:ring disabled:opacity-60"
+                  className={`${INPUT_CLASS} font-mono tabular-nums`}
                 />
-              </label>
+              </Campo>
 
               {clabeForm.clabe.length === 18 ? (
                 (() => {
-                  const v = validarClabe18(clabeForm.clabe);
+                  const v = validarClabe18(clabeForm.clabe, en);
                   return v.valida ? (
-                    <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
-                      ✓ CLABE verificada (Módulo 10 ABM) · Banco: {v.banco}
+                    <p className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs font-medium text-emerald-900">
+                      <CheckCircle2 className="size-3.5 shrink-0 text-emerald-700" strokeWidth={1.5} aria-hidden="true" />
+                      {en ? `Verified CLABE · Bank: ${v.banco}` : `CLABE verificada · Banco: ${v.banco}`}
                     </p>
                   ) : (
-                    <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                    <p className="rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-xs font-medium text-red-800">
                       {v.error}
                     </p>
                   );
                 })()
               ) : null}
 
-              <label className="block text-xs font-medium text-slate-600">
-                Titular de la cuenta (Nombre o Razón Social)
+              <Campo etiqueta={en ? "Bank institution" : "Institución bancaria"}>
                 <input
-                  value={clabeForm.holderName}
+                  value={clabeForm.bankName}
                   disabled={!hasRfc}
-                  onChange={(e) => setClabeForm((prev) => ({ ...prev, holderName: e.target.value }))}
-                  placeholder="Nombre del titular o razón social"
-                  className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring disabled:opacity-60"
+                  onChange={(e) => setClabeForm((prev) => ({ ...prev, bankName: e.target.value }))}
+                  placeholder={en ? "e.g. BBVA México" : "Ej. BBVA México"}
+                  className={INPUT_CLASS}
                 />
-              </label>
+              </Campo>
+
+              <Campo etiqueta={en ? "Account holder (name or legal entity)" : "Titular de la cuenta (nombre o razón social)"}>
+                <input
+                  value={clabeForm.accountHolder}
+                  disabled={!hasRfc}
+                  onChange={(e) => setClabeForm((prev) => ({ ...prev, accountHolder: e.target.value }))}
+                  placeholder={en ? "Full name or business name" : "Nombre completo o razón social"}
+                  className={INPUT_CLASS}
+                />
+              </Campo>
 
               <button
                 type="submit"
                 disabled={!hasRfc || isSavingClabe}
-                className="inline-flex h-11 items-center justify-center rounded-xl bg-[#130b3a] px-5 text-sm font-semibold text-white transition hover:bg-[#231365] disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex h-10 items-center justify-center rounded-lg bg-zinc-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {isSavingClabe ? "Guardando CLABE..." : "Guardar cuenta CLABE"}
+                {isSavingClabe ? (en ? "Saving CLABE..." : "Guardando CLABE...") : en ? "Save CLABE account" : "Guardar cuenta CLABE"}
               </button>
             </form>
 
-            <form onSubmit={handleWithdraw} className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-5">
-              <p className="text-sm font-bold text-[#151138]">Solicitar retiro de ganancias SPEI</p>
-              <label className="block text-xs font-medium text-slate-600">
-                Monto a retirar en MXN (mín. $50.00)
-                <input
-                  type="number"
-                  min={50}
-                  step="0.01"
-                  disabled={!hasRfc || !payoutInfo?.bankAccount}
-                  value={withdrawAmount}
-                  onChange={(e) => setWithdrawAmount(e.target.value)}
-                  placeholder="500.00"
-                  className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none ring-emerald-300 focus:ring disabled:opacity-60"
-                />
-              </label>
+            <form
+              onSubmit={handleWithdraw}
+              className="flex flex-col justify-between space-y-4 rounded-xl border border-zinc-200/85 bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]"
+            >
+              <div className="space-y-4">
+                <div>
+                  <h3 className="text-base font-medium text-zinc-900">
+                    {en ? "Request SPEI payout" : "Solicitar retiro SPEI"}
+                  </h3>
+                  <p className="mt-1 text-xs text-zinc-500">
+                    {en ? "Transfer available online earnings directly to your saved CLABE." : "Transfiere tu saldo disponible directamente a tu cuenta CLABE."}
+                  </p>
+                </div>
 
-              <p className="text-xs text-slate-500">
-                {payoutInfo?.bankAccount
-                  ? `Destino: ${payoutInfo.bankAccount.bankName} · CLABE ••••${payoutInfo.bankAccount.clabe.slice(-4)} (${payoutInfo.bankAccount.holderName})`
-                  : "Primero guarda tu cuenta CLABE de 18 dígitos en el formulario de la izquierda."}
-              </p>
+                <Campo etiqueta={en ? "Amount to withdraw in MXN (min. $50.00)" : "Monto a retirar en MXN (mín. $50.00)"}>
+                  <input
+                    type="number"
+                    min={50}
+                    step="0.01"
+                    disabled={!hasRfc || !savedBank}
+                    value={withdrawAmount}
+                    onChange={(e) => setWithdrawAmount(e.target.value)}
+                    placeholder="500.00"
+                    className={`${INPUT_CLASS} font-mono tabular-nums`}
+                  />
+                </Campo>
+
+                <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3.5 text-xs text-zinc-600">
+                  {savedBank ? (
+                    <div className="flex items-start gap-2.5">
+                      <Landmark className="mt-0.5 size-4 shrink-0 text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
+                      <div>
+                        <p className="font-medium text-zinc-900">
+                          {savedBank.bank_name} · <span className="font-mono">••••{savedBank.clabe.slice(-4)}</span>
+                        </p>
+                        <p className="mt-0.5 text-zinc-500">{savedBank.account_holder}</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <p>{en ? "Save your 18-digit CLABE account on the left first." : "Primero guarda tu cuenta CLABE de 18 dígitos en el formulario de la izquierda."}</p>
+                  )}
+                </div>
+              </div>
 
               <button
                 type="submit"
-                disabled={!hasRfc || !payoutInfo?.bankAccount || isWithdrawing}
-                className="inline-flex h-11 items-center justify-center rounded-xl bg-emerald-700 px-5 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={!hasRfc || !savedBank || isWithdrawing}
+                className="inline-flex h-10 items-center justify-center rounded-lg bg-[#b45309] px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#92400e] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {isWithdrawing ? "Procesando SPEI..." : "Retirar fondos a mi CLABE"}
+                {isWithdrawing ? (en ? "Processing SPEI..." : "Procesando SPEI...") : en ? "Withdraw to CLABE" : "Retirar fondos a mi CLABE"}
               </button>
             </form>
           </div>
-        </article>
+
+          {/* Historial de retiros SPEI (ahora visible y conectado al backend) */}
+          <article className="rounded-xl border border-zinc-200/85 bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-medium text-zinc-900">
+                {en ? "SPEI payout history" : "Historial de retiros SPEI"}
+              </h3>
+              <span className="font-mono text-xs text-zinc-500 tabular-nums">{payouts.length}</span>
+            </div>
+
+            <div className="mt-4">
+              {payouts.length === 0 ? (
+                <EmptyState
+                  icon={Landmark}
+                  title={en ? "No withdrawals yet" : "Sin retiros registrados"}
+                  description={
+                    en
+                      ? "Your completed SPEI transfers and reference codes will appear here."
+                      : "Tus transferencias SPEI realizadas y sus códigos de referencia aparecerán aquí."
+                  }
+                />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{en ? "Reference" : "Referencia"}</TableHead>
+                      <TableHead>{en ? "Destination" : "Destino"}</TableHead>
+                      <TableHead>{en ? "Date" : "Fecha"}</TableHead>
+                      <TableHead>{en ? "Status" : "Estado"}</TableHead>
+                      <TableHead className="text-right">{en ? "Amount" : "Monto"}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {payouts.map((item) => (
+                      <TableRow key={item.id}>
+                        <TableCell className="font-mono text-xs font-medium text-zinc-900">{item.reference_code}</TableCell>
+                        <TableCell className="text-xs">
+                          <span className="font-medium text-zinc-800">{item.bank_name}</span>{" "}
+                          <span className="font-mono text-zinc-500">{item.clabe_masked}</span>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-zinc-500 tabular-nums">
+                          {fechaFormatter.format(new Date(item.created_at))}
+                        </TableCell>
+                        <TableCell>
+                          <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                            {item.status === "completed" ? (en ? "Completed" : "Completado") : item.status}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-right font-mono text-sm font-medium text-zinc-900 tabular-nums">
+                          ${Number(item.amount).toFixed(2)} MXN
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </div>
+          </article>
+        </div>
       ) : null}
+
+      {activeSection === "security" ? <AccountSecurityPanel title={T.accesoSeguridad[language]} /> : null}
     </section>
   );
 }

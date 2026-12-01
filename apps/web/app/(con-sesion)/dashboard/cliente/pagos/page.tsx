@@ -1,14 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Check, CreditCard, Info, Trash2, Wallet as WalletIcon } from "lucide-react";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import Campo from "@/components/campo";
+import { EmptyState, PageHeader, SkeletonBlock } from "@/components/ui/estado-interfaz";
 import { useToast } from "@/components/toast";
+import { api } from "@/lib/api";
 import { estadoDeMovimiento, intentoDeRecarga, type Intento } from "@/lib/intento-recarga";
 import { useLanguage } from "@/lib/language-context";
-import StripeCardSetupForm from "./StripeCardSetupForm";
 import { AVISO_PAGOS, pagosEnLineaDe } from "@/lib/pagos-en-linea";
-import { api } from "@/lib/api";
-import Campo from "@/components/campo";
+import StripeCardSetupForm from "./StripeCardSetupForm";
 
 type PaymentMethod = {
   id: string;
@@ -37,36 +49,165 @@ type WalletTransaction = {
   cobro_directo?: boolean;
 };
 
+const TEXTOS = {
+  es: {
+    titulo: "Pagos y monedero",
+    subtitulo: "Administra tus tarjetas guardadas, saldo disponible e historial de movimientos.",
+    pasarela: "Tarjetas con Stripe",
+    vincularTitulo: "Vincular tarjeta",
+    vincularDesc: "Guarda una tarjeta de crédito o débito de forma segura con Stripe para recargar tu saldo.",
+    modalidadesTitulo: "Formas de pago en Stylehub",
+    modalidadLineaTitulo: "Saldo de cuenta (Stripe):",
+    modalidadLineaDesc:
+      "Recarga tu saldo con tarjeta guardada o Stripe Checkout y paga tus citas en salones con RFC registrado.",
+    modalidadEfectivoTitulo: "Efectivo en sucursal:",
+    modalidadEfectivoDesc: "Liquida directamente en el establecimiento al concluir tu cita.",
+    saldoEtiqueta: "Saldo disponible",
+    saldoTitulo: "Monedero Stylehub",
+    saldoNota: "Las recargas se acreditan en cuanto Stripe confirma el cargo.",
+    montoLabel: "Monto a recargar en MXN (mín. $10)",
+    montoPlaceholder: "100.00",
+    tarjetaLabel: "Método de recarga",
+    tarjetaNueva: "Tarjeta nueva · Abrir Stripe Checkout",
+    grupoGuardadas: "Tarjetas guardadas (cobro directo)",
+    avisoDirecto: "Se cobrará directamente con Stripe sin volver a capturar la tarjeta.",
+    avisoCheckout: "Se abrirá Stripe Checkout para ingresar los datos de la tarjeta nueva.",
+    procesando: "Procesando...",
+    cobrarGuardada: "Recargar con tarjeta guardada",
+    abrirCheckout: "Abrir Stripe Checkout",
+    tarjetasTitulo: "Tarjetas guardadas",
+    predeterminada: "Predeterminada",
+    editar: "Editar",
+    eliminar: "Eliminar",
+    eliminando: "Eliminando...",
+    sinTitular: "Tarjeta vinculada con Stripe",
+    titularLabel: "Titular de la tarjeta",
+    marcarPredeterminada: "Usar como predeterminada",
+    guardar: "Guardar",
+    guardando: "Guardando...",
+    cancelar: "Cancelar",
+    sinTarjetas: "No tienes tarjetas guardadas",
+    sinTarjetasDesc: "Vincula una tarjeta o utiliza Stripe Checkout al realizar una recarga.",
+    movimientosTitulo: "Movimientos del monedero",
+    limpiarRecargas: "Limpiar recargas",
+    limpiando: "Limpiando...",
+    sinMovimientos: "Sin movimientos registrados todavía.",
+    proveedor: "Proveedor",
+    sinProveedor: "Sin proveedor",
+    estado: "Estado",
+    sinNotas: "Sin notas",
+    confirmarLimpiarTitulo: "Limpiar historial de recargas",
+    confirmarLimpiarDesc: "Se eliminarán los registros de recarga del historial. Tu saldo disponible no cambia.",
+    errorCarga: "No se pudieron cargar los métodos de pago.",
+    errorConfirmar: "No se pudo confirmar la recarga.",
+    recargaYaConfirmada: "La recarga ya estaba acreditada en tu monedero.",
+    recargaAcreditada: "Tu recarga fue confirmada y acreditada a tu monedero.",
+    recargaEnProceso: "Recarga en proceso",
+    recargaCompletada: "Recarga completada",
+    recargaAgregada: (monto: string) => `Se agregaron $${monto} MXN a tu monedero.`,
+    stripeDeshabilitado: "Recarga en línea no disponible: Stripe no está configurado en el servidor.",
+    metodoActualizado: "Tarjeta actualizada",
+    metodoActualizadoDesc: "Los cambios se guardaron correctamente.",
+    errorEditar: "No se pudo actualizar la tarjeta.",
+    metodoEliminado: "Tarjeta eliminada",
+    metodoEliminadoDesc: "La tarjeta se eliminó de tu cuenta.",
+    errorEliminar: "No se pudo eliminar la tarjeta.",
+    registrosLimpiados: "Historial limpiado",
+    registrosEliminados: (n: number) => `Se eliminaron ${n} registros de recarga.`,
+    errorLimpiar: "No se pudieron limpiar los registros.",
+    tipoMovimiento: { recharge: "Recarga", debit: "Cargo", refund: "Reembolso" },
+  },
+  en: {
+    titulo: "Payments and wallet",
+    subtitulo: "Manage saved cards, available balance, and wallet transactions.",
+    pasarela: "Stripe cards",
+    vincularTitulo: "Link a card",
+    vincularDesc: "Save a credit or debit card securely with Stripe to top up your wallet balance.",
+    modalidadesTitulo: "Payment options in Stylehub",
+    modalidadLineaTitulo: "Wallet balance (Stripe):",
+    modalidadLineaDesc:
+      "Top up with a saved card or Stripe Checkout to pay online at salons with a verified tax ID (RFC).",
+    modalidadEfectivoTitulo: "Cash at the salon:",
+    modalidadEfectivoDesc: "Pay directly in cash at the establishment when your appointment finishes.",
+    saldoEtiqueta: "Available balance",
+    saldoTitulo: "Stylehub wallet",
+    saldoNota: "Top-ups are credited as soon as Stripe confirms payment.",
+    montoLabel: "Amount to top up in MXN (min. $10)",
+    montoPlaceholder: "100.00",
+    tarjetaLabel: "Top-up method",
+    tarjetaNueva: "New card · Open Stripe Checkout",
+    grupoGuardadas: "Saved cards (direct charge)",
+    avisoDirecto: "Charged directly through Stripe without re-entering card details.",
+    avisoCheckout: "Stripe Checkout will open to enter a new card.",
+    procesando: "Processing...",
+    cobrarGuardada: "Charge saved card",
+    abrirCheckout: "Open Stripe Checkout",
+    tarjetasTitulo: "Saved cards",
+    predeterminada: "Default",
+    editar: "Edit",
+    eliminar: "Delete",
+    eliminando: "Deleting...",
+    sinTitular: "Card linked with Stripe",
+    titularLabel: "Cardholder name",
+    marcarPredeterminada: "Set as default card",
+    guardar: "Save",
+    guardando: "Saving...",
+    cancelar: "Cancel",
+    sinTarjetas: "No saved cards yet",
+    sinTarjetasDesc: "Link a card or use Stripe Checkout when topping up your balance.",
+    movimientosTitulo: "Wallet activity",
+    limpiarRecargas: "Clear top-ups",
+    limpiando: "Clearing...",
+    sinMovimientos: "No wallet transactions yet.",
+    proveedor: "Provider",
+    sinProveedor: "Unspecified",
+    estado: "Status",
+    sinNotas: "No notes",
+    confirmarLimpiarTitulo: "Clear top-up history",
+    confirmarLimpiarDesc: "This removes recharge records from your history without changing your available balance.",
+    errorCarga: "Could not load payment methods.",
+    errorConfirmar: "Could not confirm top-up.",
+    recargaYaConfirmada: "This top-up was already credited to your wallet.",
+    recargaAcreditada: "Your top-up was confirmed and credited to your wallet.",
+    recargaEnProceso: "Top-up processing",
+    recargaCompletada: "Top-up completed",
+    recargaAgregada: (monto: string) => `Added $${monto} MXN to your wallet.`,
+    stripeDeshabilitado: "Online top-ups unavailable: Stripe is not configured on the server.",
+    metodoActualizado: "Card updated",
+    metodoActualizadoDesc: "Changes were saved.",
+    errorEditar: "Could not update card.",
+    metodoEliminado: "Card removed",
+    metodoEliminadoDesc: "The card was removed from your account.",
+    errorEliminar: "Could not remove card.",
+    registrosLimpiados: "History cleared",
+    registrosEliminados: (n: number) => `Removed ${n} recharge records.`,
+    errorLimpiar: "Could not clear recharge records.",
+    tipoMovimiento: { recharge: "Top-up", debit: "Charge", refund: "Refund" },
+  },
+} as const;
+
 export default function ClientePagosPage() {
   const { showToast } = useToast();
   const { t, language } = useLanguage();
+  const copy = TEXTOS[language];
+
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [wallet, setWallet] = useState<Wallet | null>(null);
   // null mientras carga: no se ofrece recargar ni guardar tarjetas hasta saberlo
   const [pagosEnLinea, setPagosEnLinea] = useState<boolean | null>(null);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [isRecharging, setIsRecharging] = useState(false);
   const [isSavingMethod, setIsSavingMethod] = useState(false);
   const [deletingMethodId, setDeletingMethodId] = useState<string | null>(null);
   const [editingMethodId, setEditingMethodId] = useState<string | null>(null);
   const [editHolderName, setEditHolderName] = useState("");
-  const [editPaypalEmail, setEditPaypalEmail] = useState("");
   const [editIsDefault, setEditIsDefault] = useState(false);
   const [isClearingRecharges, setIsClearingRecharges] = useState(false);
+  const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const [confirmedSessionId, setConfirmedSessionId] = useState<string | null>(null);
   const confirmandoSesionRef = useRef<string | null>(null);
-  const [form, setForm] = useState({
-    provider: "card" as "card" | "paypal" | "transfer" | "cash" | "wallet",
-    holderName: "",
-    paypalEmail: "",
-    isDefault: true,
-  });
-  const [recharge, setRecharge] = useState({
-    amount: "",
-    paymentMethodId: "",
-  });
-  // Clave del intento de recarga: se reutiliza si la persona reintenta la misma recarga (no hay doble cargo)
+  const [recharge, setRecharge] = useState({ amount: "", paymentMethodId: "" });
   const intentoRef = useRef<Intento | null>(null);
 
   const loadMethods = useCallback(async () => {
@@ -93,15 +234,17 @@ export default function ClientePagosPage() {
     } catch (error) {
       showToast({
         type: "error",
-        title: "No se pudieron cargar métodos",
-        message: error instanceof Error ? error.message : "Inténtalo de nuevo.",
+        title: "No se pudieron cargar los métodos de pago.",
+        message: error instanceof Error ? error.message : "Intenta de nuevo.",
       });
       setMethods([]);
+    } finally {
+      setIsLoading(false);
     }
   }, [showToast]);
 
   useEffect(() => {
-    void loadMethods();
+    void Promise.resolve().then(() => loadMethods());
   }, [loadMethods]);
 
   useEffect(() => {
@@ -109,10 +252,7 @@ export default function ClientePagosPage() {
     const rechargeStatus = params.get("recharge");
     const sessionId = params.get("session_id");
 
-    if (rechargeStatus !== "success" || !sessionId || confirmedSessionId === sessionId) {
-      return;
-    }
-    // Una sola confirmación por sesión de Stripe, aunque el efecto vuelva a correr (p. ej., al cambiar el idioma).
+    if (rechargeStatus !== "success" || !sessionId || confirmedSessionId === sessionId) return;
     if (confirmandoSesionRef.current === sessionId) {
       return;
     }
@@ -127,20 +267,17 @@ export default function ClientePagosPage() {
         });
 
         const payload = (await response.json()) as { error?: string; alreadyCompleted?: boolean };
-
-        if (!response.ok) {
-          throw new Error(payload.error ?? "No se pudo confirmar la recarga.");
-        }
+        if (!response.ok) throw new Error(payload.error ?? "No se pudo confirmar la recarga.");
 
         setConfirmedSessionId(sessionId);
         await loadMethods();
 
         showToast({
           type: "success",
-          title: payload.alreadyCompleted ? t("payments.successRecharge") : t("payments.successRecharge"),
+          title: t("payments.successRecharge"),
           message: payload.alreadyCompleted
-            ? "La recarga ya estaba confirmada en tu wallet."
-            : "Tu recarga fue confirmada y acreditada a tu wallet.",
+            ? t("payments.rechargeAlreadyCredited")
+            : t("payments.rechargeCredited"),
         });
 
         const cleanUrl = new URL(window.location.href);
@@ -158,56 +295,6 @@ export default function ClientePagosPage() {
 
     void confirmRecharge();
   }, [confirmedSessionId, loadMethods, showToast, t]);
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
-    if (form.provider === "card") {
-      showToast({
-        type: "info",
-        title: t("payments.cardLabel"),
-        message: t("payments.cardDesc"),
-      });
-      return;
-    }
-
-    setIsSubmitting(true);
-
-    try {
-      const response = await api("/api/client/payment-methods", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: form.provider,
-          holderName: form.holderName,
-          paypalEmail: form.paypalEmail,
-          isDefault: form.isDefault,
-        }),
-      });
-
-      const payload = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        throw new Error(payload.error ?? "No se pudo guardar el método de pago.");
-      }
-
-      showToast({
-        type: "success",
-        title: t("payments.successAdd"),
-        message: t("payments.successAdd.desc"),
-      });
-
-      setForm({ provider: "card", holderName: "", paypalEmail: "", isDefault: true });
-      await loadMethods();
-    } catch (error) {
-      showToast({
-        type: "error",
-        title: t("payments.errorAdd"),
-        message: error instanceof Error ? error.message : t("payments.errorLoadRetry"),
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
 
   const handleRecharge = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -232,56 +319,47 @@ export default function ClientePagosPage() {
         message?: string;
         checkoutUrl?: string;
         mode?: "mock" | "stripe-direct" | "stripe" | "stripe-processing";
-        wallet?: { balance: string; currency: string };
       };
 
       if (!response.ok) {
-        // 409: esa clave ya se usó con otro monto; el siguiente intento lleva una clave nueva
         if (response.status === 409) intentoRef.current = null;
-        throw new Error(payload.error ?? "No se pudo recargar la wallet.");
+        throw new Error(payload.error ?? t("payments.errorRecharge"));
       }
-      // La recarga terminó (completada, en proceso o abierta en Checkout): la próxima es otra recarga
       intentoRef.current = null;
 
-      // Stripe cobró pero el saldo aún no se suma: se completa solo, sin otro cargo
       if (payload.mode === "stripe-processing") {
+        showToast({ type: "info", title: copy.recargaEnProceso, message: payload.message ?? "" });
+        setRecharge({ amount: "", paymentMethodId: "" });
+        await loadMethods();
+        return;
+      }
+
+      if (payload.mode === "stripe-direct" || payload.mode === "mock") {
         showToast({
-          type: "info",
-          title: language === "en" ? "Recharge in process" : "Recarga en proceso",
-          message: payload.message ?? "",
+          type: "success",
+          title: copy.recargaCompletada,
+          message: copy.recargaAgregada(amount.toFixed(2)),
         });
         setRecharge({ amount: "", paymentMethodId: "" });
         await loadMethods();
         return;
       }
 
-      // Caso 1: Pago directo exitoso (tarjeta guardada o mock)
-      if (payload.mode === "stripe-direct" || payload.mode === "mock") {
-        showToast({
-          type: "success",
-          title: "¡Recarga completada!",
-          message: `Se agregaron $${amount.toFixed(2)} a tu wallet.`,
-        });
-        setRecharge({ amount: "", paymentMethodId: "" });
-        await loadMethods(); // Recargar estado
-        return;
-      }
-
-      // Caso 2: Checkout de Stripe (tarjeta nueva)
       if (payload.checkoutUrl) {
         window.location.href = payload.checkoutUrl;
         return;
       }
 
-      throw new Error("No se pudo procesar la recarga: respuesta incompleta del servidor.");
+      throw new Error(t("payments.errorRecharge"));
     } catch (error) {
       const message = error instanceof Error ? error.message : t("payments.errorLoadRetry");
       showToast({
         type: "error",
         title: t("payments.errorRecharge"),
-        message: message.includes("STRIPE_SECRET_KEY") || message.includes("Stripe no configurados")
-          ? "Recarga real deshabilitada: falta configurar Stripe en el servidor."
-          : message,
+        message:
+          message.includes("STRIPE_SECRET_KEY") || message.includes("Stripe no configurados")
+            ? copy.stripeDeshabilitado
+            : message,
       });
     } finally {
       setIsRecharging(false);
@@ -291,14 +369,12 @@ export default function ClientePagosPage() {
   const startEditMethod = (method: PaymentMethod) => {
     setEditingMethodId(method.id);
     setEditHolderName(method.holder_name || "");
-    setEditPaypalEmail(method.paypal_email || "");
     setEditIsDefault(method.is_default);
   };
 
   const cancelEditMethod = () => {
     setEditingMethodId(null);
     setEditHolderName("");
-    setEditPaypalEmail("");
     setEditIsDefault(false);
   };
 
@@ -308,32 +384,20 @@ export default function ClientePagosPage() {
       const response = await api("/api/client/payment-methods", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          methodId,
-          holderName: editHolderName,
-          paypalEmail: editPaypalEmail,
-          isDefault: editIsDefault,
-        }),
+        body: JSON.stringify({ methodId, holderName: editHolderName, isDefault: editIsDefault }),
       });
 
       const payload = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        throw new Error(payload.error ?? "No se pudo editar el método.");
-      }
+      if (!response.ok) throw new Error(payload.error ?? copy.errorEditar);
 
-      showToast({
-        type: "success",
-        title: "Método actualizado",
-        message: "Los cambios se guardaron correctamente.",
-      });
-
+      showToast({ type: "success", title: copy.metodoActualizado, message: copy.metodoActualizadoDesc });
       cancelEditMethod();
       await loadMethods();
     } catch (error) {
       showToast({
         type: "error",
-        title: "No se pudo editar",
-        message: error instanceof Error ? error.message : "Inténtalo de nuevo.",
+        title: copy.errorEditar,
+        message: error instanceof Error ? error.message : t("payments.errorLoadRetry"),
       });
     } finally {
       setIsSavingMethod(false);
@@ -350,295 +414,360 @@ export default function ClientePagosPage() {
       });
 
       const payload = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        throw new Error(payload.error ?? "No se pudo eliminar el método.");
-      }
+      if (!response.ok) throw new Error(payload.error ?? copy.errorEliminar);
 
-      showToast({
-        type: "success",
-        title: "Método eliminado",
-        message: "Se eliminó correctamente.",
-      });
-
-      if (editingMethodId === methodId) {
-        cancelEditMethod();
-      }
+      showToast({ type: "success", title: copy.metodoEliminado, message: copy.metodoEliminadoDesc });
+      if (editingMethodId === methodId) cancelEditMethod();
       await loadMethods();
     } catch (error) {
       showToast({
         type: "error",
-        title: "No se pudo eliminar",
-        message: error instanceof Error ? error.message : "Inténtalo de nuevo.",
+        title: copy.errorEliminar,
+        message: error instanceof Error ? error.message : t("payments.errorLoadRetry"),
       });
     } finally {
       setDeletingMethodId(null);
     }
   };
 
-  const clearRechargeRecords = async () => {
-    const confirmed = window.confirm("¿Seguro que quieres limpiar los registros de recargas? Esta acción no cambia tu saldo.");
-    if (!confirmed) {
-      return;
-    }
-
+  const executeClearRechargeRecords = async () => {
     setIsClearingRecharges(true);
     try {
       const response = await api("/api/client/wallet/recharges", { method: "DELETE" });
       const payload = (await response.json()) as { error?: string; deletedCount?: number };
-
-      if (!response.ok) {
-        throw new Error(payload.error ?? "No se pudieron limpiar los registros.");
-      }
+      if (!response.ok) throw new Error(payload.error ?? copy.errorLimpiar);
 
       showToast({
         type: "success",
-        title: "Registros limpiados",
-        message: `Se eliminaron ${payload.deletedCount ?? 0} recargas del historial.`,
+        title: copy.registrosLimpiados,
+        message: copy.registrosEliminados(payload.deletedCount ?? 0),
       });
-
       await loadMethods();
     } catch (error) {
       showToast({
         type: "error",
-        title: "No se pudo limpiar",
-        message: error instanceof Error ? error.message : "Inténtalo de nuevo.",
+        title: copy.errorLimpiar,
+        message: error instanceof Error ? error.message : t("payments.errorLoadRetry"),
       });
     } finally {
       setIsClearingRecharges(false);
     }
   };
 
+  const savedCards = methods.filter((m) => m.provider === "card");
+  const selectedSavedCard = savedCards.find((m) => m.id === recharge.paymentMethodId);
+
   return (
-    <section className="grid gap-6 xl:grid-cols-[1.1fr_1fr]">
-      <article className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-          {language === "en" ? "Stripe Payment Gateway" : "Pasarela de pago Stripe"}
-        </p>
-        <h2 className="mt-2 text-2xl font-black text-[#151138]">
-          {language === "en" ? "Link Card with Stripe" : "Vincular tarjeta con Stripe"}
-        </h2>
-        <p className="mt-1 text-sm text-slate-600">
-          {language === "en"
-            ? "Save your credit or debit card securely with Stripe to recharge your account balance."
-            : "Registra tu tarjeta de crédito o débito de forma segura con Stripe para hacer recargas a tu cuenta."}
-        </p>
+    <section className="space-y-6">
+      <PageHeader title={copy.titulo} description={copy.subtitulo} />
 
-        <div className="mt-5 space-y-4">
-          <div className="space-y-3 rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4">
-            <p className="text-sm font-semibold text-[#151138]">{t("payments.secureCardTitle")}</p>
-            <p className="text-xs text-slate-600">{t("payments.secureCardDesc")}</p>
-            <StripeCardSetupForm
-              onSuccess={async () => {
-                showToast({
-                  type: "success",
-                  title: t("payments.cardSaved"),
-                  message: t("payments.cardSavedDesc"),
-                });
-                await loadMethods();
-              }}
-            />
-          </div>
+      <div className="grid gap-6 xl:grid-cols-[1.05fr_1fr]">
+        {/* Columna izquierda: Vincular tarjeta (solo si pagosEnLinea está activo) + reglas de pago */}
+        <div className="space-y-6">
+          <article className="rounded-xl border border-zinc-200/85 bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+            <p className="text-xs font-medium text-zinc-500">{copy.pasarela}</p>
+            <h3 className="mt-1 text-lg font-medium text-zinc-900">{copy.vincularTitulo}</h3>
+            <p className="mt-1 text-sm text-zinc-500">{copy.vincularDesc}</p>
 
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
-            <p className="font-semibold text-slate-800">
-              {language === "en" ? "Defined payment methods in StyleHub:" : "Modalidades de pago definidas en StyleHub:"}
-            </p>
-            <ul className="mt-2 list-disc space-y-1 pl-4">
-              <li>
-                <strong>{language === "en" ? "Online payment with Stripe (Account balance):" : "Pago en línea con Stripe (Recargas a la cuenta):"}</strong>{" "}
-                {language === "en"
-                  ? "Recharge your wallet with your saved Stripe card or Stripe Checkout and pay for your appointments online."
-                  : "Recarga saldo a tu cuenta con tu tarjeta vinculada en Stripe o mediante Stripe Checkout para pagar tus citas en línea (disponible en salones con RFC fiscal registrado)."}
-              </li>
-              <li>
-                <strong>{language === "en" ? "Cash payment at branch:" : "Pago en efectivo en la sucursal:"}</strong>{" "}
-                {language === "en"
-                  ? "Pay directly in cash at the establishment when your appointment ends."
-                  : "Liquida el importe directamente en efectivo en la sucursal al concluir tu cita."}
-              </li>
-            </ul>
-          </div>
-        </div>
-      </article>
-
-      <article className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{language === "en" ? "Account Balance (Stripe)" : "Saldo de la cuenta (Stripe)"}</p>
-        <h2 className="mt-2 text-2xl font-black text-[#151138]">{language === "en" ? "Balance and Stripe recharges" : "Saldo y recargas con Stripe"}</h2>
-        <p className="mt-2 text-sm text-slate-600">
-          {language === "en" ? "Current balance: " : "Saldo actual: "}<span className="font-black text-emerald-700">${Number(wallet?.balance ?? 0).toFixed(2)} {wallet?.currency ?? "MXN"}</span>
-        </p>
-
-        <p className="mt-1 text-xs text-slate-500">{language === "en" ? "The recharge is credited when Stripe confirms the payment." : "La recarga se acredita en cuanto Stripe confirma el pago."}</p>
-
-        <form className="mt-4 space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4" onSubmit={handleRecharge}>
-          <Campo etiqueta={language === "en" ? "Amount to recharge (min. $10)" : "Monto a recargar en MXN (mín. $10)"}>
-            <input
-              type="number"
-              min={10}
-              max={10000}
-              step="0.01"
-              value={recharge.amount}
-              onChange={(event) => setRecharge((current) => ({ ...current, amount: event.target.value }))}
-              placeholder={language === "en" ? "Amount to recharge (min. $10)" : "Monto a recargar (mín. $10)"}
-              className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none ring-emerald-300 focus:ring"
-            />
-          </Campo>
-
-          <Campo etiqueta={language === "en" ? "Stripe card" : "Tarjeta Stripe"}>
-            <select
-              value={recharge.paymentMethodId}
-              onChange={(event) => setRecharge((current) => ({ ...current, paymentMethodId: event.target.value }))}
-              className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none ring-emerald-300 focus:ring"
-            >
-              <option value="">{language === "en" ? "New card - Open Stripe Checkout" : "Tarjeta nueva - Abre Stripe Checkout"}</option>
-              {methods.filter((m) => m.provider === "card").length > 0 && <optgroup label={language === "en" ? "Your saved cards (direct charge)" : "Tus tarjetas guardadas (cobro directo)"}></optgroup>}
-              {methods
-                .filter((m) => m.provider === "card")
-                .map((method) => (
-                  <option key={method.id} value={method.id}>
-                    {`${(method.card_brand || "Tarjeta").toUpperCase()} •••• ${method.card_last4 || "0000"}`}
-                  </option>
-                ))}
-            </select>
-          </Campo>
-
-          {recharge.paymentMethodId && methods.find((m) => m.id === recharge.paymentMethodId)?.provider === "card" ? (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-              {language === "en" ? "✓ Will be charged directly via Stripe without requesting card details." : "✓ Se cobrará directamente con Stripe sin volver a pedir datos de tarjeta."}
+            <div className="mt-5">
+              {isLoading || pagosEnLinea === null ? (
+                <div className="space-y-3">
+                  <SkeletonBlock className="h-10 w-full" />
+                  <SkeletonBlock className="h-10 w-full" />
+                  <SkeletonBlock className="h-10 w-36" />
+                </div>
+              ) : pagosEnLinea === false ? (
+                <div role="status" className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-900">
+                  <Info className="mt-0.5 size-4 shrink-0 text-amber-700" strokeWidth={1.5} aria-hidden="true" />
+                  <span>{language === "en" ? AVISO_PAGOS.en : AVISO_PAGOS.es}</span>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-4">
+                  <p className="text-sm font-medium text-zinc-900">{t("payments.secureCardTitle")}</p>
+                  <p className="mt-0.5 mb-4 text-xs text-zinc-500">{t("payments.secureCardDesc")}</p>
+                  <StripeCardSetupForm
+                    onSuccess={async () => {
+                      showToast({
+                        type: "success",
+                        title: t("payments.cardSaved"),
+                        message: t("payments.cardSavedDesc"),
+                      });
+                      await loadMethods();
+                    }}
+                  />
+                </div>
+              )}
             </div>
-          ) : recharge.paymentMethodId ? null : (
-            <div className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-              {language === "en" ? "Stripe Checkout will open to enter a new card." : "Se abrirá Stripe Checkout para recargar con una tarjeta nueva."}
+
+            <div className="mt-5 rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-4 text-xs leading-5 text-zinc-600">
+              <p className="font-medium text-zinc-900">{copy.modalidadesTitulo}</p>
+              <ul className="mt-2 space-y-1.5">
+                <li>
+                  <strong className="font-medium text-zinc-800">{copy.modalidadLineaTitulo}</strong>{" "}
+                  {copy.modalidadLineaDesc}
+                </li>
+                <li>
+                  <strong className="font-medium text-zinc-800">{copy.modalidadEfectivoTitulo}</strong>{" "}
+                  {copy.modalidadEfectivoDesc}
+                </li>
+              </ul>
             </div>
-          )}
+          </article>
 
-          <button
-            type="submit"
-            disabled={isRecharging}
-            className="inline-flex h-11 items-center justify-center rounded-xl bg-emerald-700 px-5 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-70"
-          >
-            {isRecharging
-              ? (language === "en" ? "Processing..." : "Procesando...")
-              : recharge.paymentMethodId && methods.find((m) => m.id === recharge.paymentMethodId)?.provider === "card"
-                ? (language === "en" ? "Charge saved card" : "Cobrar tarjeta guardada")
-                : (language === "en" ? "Open Stripe Checkout" : "Abrir Stripe Checkout")}
-          </button>
-        </form>
-
-        <div className="mt-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{language === "en" ? "Saved Stripe cards" : "Tarjetas guardadas (Stripe)"}</p>
-        <h2 className="mt-2 text-2xl font-black text-[#151138]">{language === "en" ? "Linked cards" : "Tarjetas vinculadas"}</h2>
-
-        <div className="mt-5 space-y-3">
-          {methods.map((method) => (
-            <div key={method.id} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+          {/* Tarjetas guardadas */}
+          {pagosEnLinea ? (
+            <article className="rounded-xl border border-zinc-200/85 bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
               <div className="flex items-center justify-between gap-2">
-                <p className="font-semibold text-slate-800">
-                  {`${(method.card_brand || "TARJETA").toUpperCase()} •••• ${method.card_last4 || "0000"}`}
-                </p>
-                <div className="flex items-center gap-2">
-                  {method.is_default ? (
-                    <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">{language === "en" ? "Default" : "Predeterminada"}</span>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() => startEditMethod(method)}
-                    className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                  >
-                    {language === "en" ? "Edit" : "Editar"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={deletingMethodId === method.id}
-                    onClick={() => void deleteMethod(method.id)}
-                    className="rounded-lg border border-rose-300 px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {deletingMethodId === method.id ? (language === "en" ? "Deleting..." : "Eliminando...") : (language === "en" ? "Delete" : "Eliminar")}
-                  </button>
-                </div>
+                <h3 className="text-lg font-medium text-zinc-900">{copy.tarjetasTitulo}</h3>
+                <span className="font-mono text-xs text-zinc-500 tabular-nums">{savedCards.length}</span>
               </div>
-              <p className="mt-2 text-sm text-slate-600">
-                {method.holder_name || (language === "en" ? "Card linked with Stripe" : "Tarjeta vinculada con Stripe")}
-              </p>
 
-              {editingMethodId === method.id ? (
-                <div className="mt-3 space-y-2 rounded-xl border border-slate-300 bg-white p-3">
-                  <Campo etiqueta="Titular">
-                    <input
-                      value={editHolderName}
-                      onChange={(event) => setEditHolderName(event.target.value)}
-                      placeholder="Titular de la tarjeta"
-                      className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm outline-none ring-indigo-300 focus:ring"
-                    />
-                  </Campo>
-                  <label className="flex items-center gap-2 text-xs text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={editIsDefault}
-                      onChange={(event) => setEditIsDefault(event.target.checked)}
-                    />
-                    Marcar como tarjeta predeterminada
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isSavingMethod}
-                      onClick={() => void saveEditMethod(method.id)}
-                      className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-800 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {isSavingMethod ? "Guardando..." : "Guardar"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={cancelEditMethod}
-                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                    >
-                      Cancelar
-                    </button>
+              <div className="mt-4 space-y-3">
+                {savedCards.map((method) => (
+                  <div key={method.id} className="rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <CreditCard className="size-4 text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
+                        <p className="font-mono text-sm font-medium text-zinc-900 tabular-nums">
+                          {(method.card_brand || "CARD").toUpperCase()} •••• {method.card_last4 || "0000"}
+                        </p>
+                        {method.is_default ? (
+                          <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                            {copy.predeterminada}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => startEditMethod(method)}
+                          className="h-8 rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50"
+                        >
+                          {copy.editar}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingMethodId === method.id}
+                          onClick={() => void deleteMethod(method.id)}
+                          className="h-8 rounded-md border border-red-200 bg-white px-2.5 text-xs font-medium text-red-700 transition-colors duration-150 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {deletingMethodId === method.id ? copy.eliminando : copy.eliminar}
+                        </button>
+                      </div>
+                    </div>
+
+                    <p className="mt-1.5 text-xs text-zinc-500">{method.holder_name || copy.sinTitular}</p>
+
+                    {editingMethodId === method.id ? (
+                      <div className="mt-3 space-y-3 rounded-lg border border-zinc-200 bg-white p-3.5">
+                        <Campo etiqueta={copy.titularLabel}>
+                          <input
+                            value={editHolderName}
+                            onChange={(event) => setEditHolderName(event.target.value)}
+                            placeholder={copy.titularLabel}
+                            className="h-9 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-zinc-900"
+                          />
+                        </Campo>
+                        <label className="flex items-center gap-2 text-xs text-zinc-700">
+                          <input
+                            type="checkbox"
+                            checked={editIsDefault}
+                            onChange={(event) => setEditIsDefault(event.target.checked)}
+                            className="size-4 rounded border-zinc-300 accent-zinc-900"
+                          />
+                          {copy.marcarPredeterminada}
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={isSavingMethod}
+                            onClick={() => void saveEditMethod(method.id)}
+                            className="h-8 rounded-lg bg-zinc-900 px-3 text-xs font-medium text-white transition-colors duration-150 hover:bg-zinc-800 disabled:opacity-50"
+                          >
+                            {isSavingMethod ? copy.guardando : copy.guardar}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={cancelEditMethod}
+                            className="h-8 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50"
+                          >
+                            {copy.cancelar}
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
-                </div>
-              ) : null}
-            </div>
-          ))}
+                ))}
 
-          {methods.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-sm text-slate-600">
-              {language === "en"
-                ? "You have no saved Stripe cards yet. Link a card on the left or use Stripe Checkout when recharging."
-                : "No tienes tarjetas guardadas todavía. Vincula una tarjeta con Stripe a la izquierda o usa Stripe Checkout al recargar."}
-            </p>
+                {savedCards.length === 0 ? (
+                  <EmptyState icon={CreditCard} title={copy.sinTarjetas} description={copy.sinTarjetasDesc} />
+                ) : null}
+              </div>
+            </article>
           ) : null}
         </div>
 
-        <div className="mt-6">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Movimientos wallet</p>
-            <button
-              type="button"
-              onClick={() => void clearRechargeRecords()}
-              disabled={isClearingRecharges}
-              className="rounded-lg border border-rose-300 px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isClearingRecharges ? "Limpiando..." : "Limpiar recargas"}
-            </button>
-          </div>
-          <div className="mt-3 space-y-2">
-            {transactions.map((transaction) => (
-              <div key={transaction.id} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-                <p className="font-semibold text-slate-800">
-                  {transaction.transaction_type.toUpperCase()} · ${Number(transaction.amount).toFixed(2)}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {transaction.payment_provider ? `Proveedor: ${transaction.payment_provider}` : "Proveedor no especificado"} · Estado: {estadoDeMovimiento(transaction, language)}
-                </p>
-                <p className="text-xs text-slate-500">{transaction.notes || "Sin notas"}</p>
+        {/* Columna derecha: Momento visual del Monedero + Recarga + Movimientos */}
+        <div className="space-y-6">
+          <article className="rounded-xl border border-zinc-200/85 bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+            {/* Tarjeta material sobria del monedero (momento visual Unslop) */}
+            <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-5 text-white">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-zinc-400">{copy.saldoEtiqueta}</span>
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
+                  <WalletIcon className="size-3 text-amber-400" strokeWidth={1.5} aria-hidden="true" />
+                  {wallet?.currency ?? "MXN"}
+                </span>
               </div>
-            ))}
-            {transactions.length === 0 ? <p className="text-sm text-slate-500">Sin movimientos todavía.</p> : null}
-          </div>
+
+              {isLoading ? (
+                <div className="mt-4 h-9 w-36 rounded-md bg-zinc-800" />
+              ) : (
+                <p className="mt-3 font-mono text-3xl font-medium tracking-[-0.02em] text-white tabular-nums">
+                  ${Number(wallet?.balance ?? 0).toFixed(2)}
+                </p>
+              )}
+
+              <p className="mt-3 text-xs text-zinc-400">{copy.saldoNota}</p>
+            </div>
+
+            <div className="mt-5">
+              {pagosEnLinea === false ? (
+                <div role="status" className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-900">
+                  {language === "en" ? AVISO_PAGOS.en : AVISO_PAGOS.es}
+                </div>
+              ) : null}
+
+              {pagosEnLinea ? (
+                <form className="space-y-4 rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-4" onSubmit={handleRecharge}>
+                  <Campo etiqueta={copy.montoLabel}>
+                    <input
+                      type="number"
+                      min={10}
+                      max={10000}
+                      step="0.01"
+                      value={recharge.amount}
+                      onChange={(event) => setRecharge((current) => ({ ...current, amount: event.target.value }))}
+                      placeholder={copy.montoPlaceholder}
+                      className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 font-mono text-sm text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 tabular-nums"
+                    />
+                  </Campo>
+
+                  <Campo etiqueta={copy.tarjetaLabel}>
+                    <select
+                      value={recharge.paymentMethodId}
+                      onChange={(event) => setRecharge((current) => ({ ...current, paymentMethodId: event.target.value }))}
+                      className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10"
+                    >
+                      <option value="">{copy.tarjetaNueva}</option>
+                      {savedCards.length > 0 ? (
+                        <optgroup label={copy.grupoGuardadas}>
+                          {savedCards.map((method) => (
+                            <option key={method.id} value={method.id}>
+                              {`${(method.card_brand || "Tarjeta").toUpperCase()} •••• ${method.card_last4 || "0000"}`}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ) : null}
+                    </select>
+                  </Campo>
+
+                  {selectedSavedCard ? (
+                    <p className="flex items-start gap-2 rounded-lg border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900">
+                      <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-700" strokeWidth={1.5} aria-hidden="true" />
+                      <span>{copy.avisoDirecto}</span>
+                    </p>
+                  ) : (
+                    <p className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-600">
+                      {copy.avisoCheckout}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isRecharging}
+                    className="inline-flex h-10 items-center justify-center rounded-lg bg-[#b45309] px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#92400e] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isRecharging
+                      ? copy.procesando
+                      : selectedSavedCard
+                        ? copy.cobrarGuardada
+                        : copy.abrirCheckout}
+                  </button>
+                </form>
+              ) : null}
+            </div>
+          </article>
+
+          {/* Movimientos */}
+          <article className="rounded-xl border border-zinc-200/85 bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-medium text-zinc-900">{copy.movimientosTitulo}</h3>
+              {transactions.some((tx) => tx.transaction_type === "recharge") ? (
+                <button
+                  type="button"
+                  onClick={() => setClearDialogOpen(true)}
+                  disabled={isClearingRecharges}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                >
+                  <Trash2 className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  {isClearingRecharges ? copy.limpiando : copy.limpiarRecargas}
+                </button>
+              ) : null}
+            </div>
+
+            <div className="mt-4">
+              {isLoading ? (
+                <div className="space-y-2">
+                  <SkeletonBlock className="h-14 w-full" />
+                  <SkeletonBlock className="h-14 w-full" />
+                </div>
+              ) : transactions.length === 0 ? (
+                <p className="text-sm text-zinc-500">{copy.sinMovimientos}</p>
+              ) : (
+                <div className="divide-y divide-zinc-200/75 rounded-xl border border-zinc-200/80">
+                  {transactions.map((transaction) => (
+                    <div key={transaction.id} className="px-4 py-3 text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-medium text-zinc-900">
+                          {copy.tipoMovimiento[transaction.transaction_type]}
+                        </p>
+                        <p className="font-mono font-medium text-zinc-900 tabular-nums">
+                          ${Number(transaction.amount).toFixed(2)}
+                        </p>
+                      </div>
+                      <p className="mt-0.5 text-xs text-zinc-500">
+                        {copy.proveedor}: {transaction.payment_provider || copy.sinProveedor} · {copy.estado}:{" "}
+                        {estadoDeMovimiento(transaction, language)}
+                      </p>
+                      {transaction.notes ? <p className="mt-0.5 text-xs text-zinc-500">{transaction.notes}</p> : null}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </article>
         </div>
-        </div>
-      </article>
+      </div>
+
+      <AlertDialog open={clearDialogOpen} onOpenChange={setClearDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{copy.confirmarLimpiarTitulo}</AlertDialogTitle>
+            <AlertDialogDescription>{copy.confirmarLimpiarDesc}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{copy.cancelar}</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-700 text-white hover:bg-red-800"
+              onClick={() => void executeClearRechargeRecords()}
+            >
+              {copy.limpiarRecargas}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

@@ -1,12 +1,26 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Building2, CalendarClock, ChevronRight, ClipboardList, LayoutDashboard, LifeBuoy, Menu, Settings2, ShieldCheck, Sparkles, Users, X } from "lucide-react";
-import { useCerrarSesion, useSesion } from "@/lib/sesion-cliente";
+import {
+  Building2,
+  CalendarClock,
+  ChevronRight,
+  ClipboardList,
+  Home,
+  LayoutDashboard,
+  LifeBuoy,
+  LogOut,
+  Menu,
+  Settings2,
+  ShieldCheck,
+  Users,
+  X,
+} from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { useCerrarSesion, useSesion } from "@/lib/sesion-cliente";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,7 +31,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Separator } from "@/components/ui/separator";
+import { SelectorIdioma } from "@/components/ui/estado-interfaz";
 import { useToast } from "@/components/toast";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/lib/language-context";
@@ -33,7 +47,7 @@ type Texto = { es: string; en: string };
 type NavItem = {
   href: string;
   label: Texto;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   /** Pestaña de la página principal que abre; sin ella, el elemento es una ruta propia (Negocios, Citas, Soporte). */
   pestana?: PestanaAdmin;
 };
@@ -57,17 +71,20 @@ const navItems: NavItem[] = [
 ];
 
 const TEXTOS = {
-  centro: { es: "Centro de administración", en: "Admin Center" },
+  centro: { es: "Administración", en: "Administration" },
+  navegacion: { es: "Navegación", en: "Navigation" },
   cerrarMenu: { es: "Cerrar menú", en: "Close menu" },
   abrirMenu: { es: "Abrir menú", en: "Open menu" },
-  modoAdmin: { es: "Modo administrativo", en: "Admin mode" },
-  controlTotal: { es: "Control total de seguridad, módulos y operaciones.", en: "Full control of security, modules and operations." },
+  modoAdmin: { es: "Acceso restringido", en: "Restricted access" },
+  controlTotal: {
+    es: "Gestión de verificaciones, módulos, usuarios y soporte.",
+    en: "Verifications, modules, users, and support operations.",
+  },
   administracion: { es: "Administración", en: "Administration" },
-  panelOficial: { es: "Panel oficial", en: "Official panel" },
   menuUsuario: { es: "Abrir menú de usuario", en: "Open user menu" },
   administrador: { es: "Administrador", en: "Administrator" },
   correoYContrasena: { es: "Correo y contraseña", en: "Email and password" },
-  irAlSitio: { es: "Ir al sitio", en: "Go to site" },
+  irAlSitio: { es: "Ir al sitio", en: "Back to site" },
   cerrando: { es: "Cerrando...", en: "Signing out..." },
   cerrarSesion: { es: "Cerrar sesión", en: "Sign out" },
   preguntaCerrar: { es: "¿Cerrar sesión?", en: "Sign out?" },
@@ -77,10 +94,10 @@ const TEXTOS = {
   },
   cancelar: { es: "Cancelar", en: "Cancel" },
   accionCancelada: { es: "Acción cancelada", en: "Action cancelled" },
-  seguisteConSesion: { es: "Seguiste con tu sesión activa.", en: "Your session is still active." },
+  seguisteConSesion: { es: "Tu sesión sigue activa.", en: "Your session remains active." },
   cerrandoSesion: { es: "Cerrando sesión", en: "Signing out" },
   redirigiendo: { es: "Redirigiendo al inicio de sesión...", en: "Redirecting to sign in..." },
-  siCerrar: { es: "Sí, cerrar sesión", en: "Yes, sign out" },
+  siCerrar: { es: "Cerrar sesión", en: "Sign out" },
 } satisfies Record<string, Texto>;
 
 export default function AdminDashboardShell({ children }: AdminDashboardShellProps) {
@@ -92,7 +109,6 @@ export default function AdminDashboardShell({ children }: AdminDashboardShellPro
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
-  // Ruta en la que se abrió el menú del avatar: al navegar a otra queda cerrado sin un efecto que lo cierre
   const [menuAbiertoEn, setMenuAbiertoEn] = useState<string | null>(null);
   const avatarMenuOpen = menuAbiertoEn === pathname;
   const avatarMenuRef = useRef<HTMLDivElement | null>(null);
@@ -106,34 +122,31 @@ export default function AdminDashboardShell({ children }: AdminDashboardShellPro
   const userInitials = useMemo(() => {
     const base = session?.user?.name || session?.user?.email || "A";
     const parts = base.trim().split(/\s+/).filter(Boolean);
-
-    if (parts.length >= 2) {
-      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-    }
-
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
     return base.slice(0, 2).toUpperCase();
   }, [session?.user?.name, session?.user?.email]);
 
+  const activeNav = useMemo(
+    () =>
+      navItems.find((item) =>
+        item.pestana
+          ? activePath === "/dashboard/admin" && pestanaActual === item.pestana
+          : rutaActiva(activePath, item.href, "/dashboard/admin"),
+      ) ?? navItems[0],
+    [activePath, pestanaActual],
+  );
+
   useEffect(() => {
-    if (!avatarMenuOpen) {
-      return;
-    }
+    if (!avatarMenuOpen) return;
 
     const handlePointerDown = (event: MouseEvent) => {
-      if (!avatarMenuRef.current) {
-        return;
-      }
-
-      const target = event.target as Node;
-      if (!avatarMenuRef.current.contains(target)) {
+      if (avatarMenuRef.current && !avatarMenuRef.current.contains(event.target as Node)) {
         setMenuAbiertoEn(null);
       }
     };
 
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setMenuAbiertoEn(null);
-      }
+      if (event.key === "Escape") setMenuAbiertoEn(null);
     };
 
     document.addEventListener("mousedown", handlePointerDown);
@@ -146,72 +159,72 @@ export default function AdminDashboardShell({ children }: AdminDashboardShellPro
   }, [avatarMenuOpen]);
 
   return (
-    <main className="min-h-screen bg-slate-100 text-slate-900">
-      <div className="grid min-h-screen grid-cols-1 lg:grid-cols-[280px_1fr]">
+    <main className="min-h-screen bg-[#fafafa] text-zinc-900">
+      <div className="grid min-h-screen grid-cols-1 lg:grid-cols-[256px_1fr]">
         <aside
           className={cn(
-            "fixed inset-y-0 left-0 z-50 w-70 border-r border-slate-200 bg-white px-4 py-5 transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0",
+            "fixed inset-y-0 left-0 z-50 w-64 border-r border-zinc-200/85 bg-[#f5f5f4] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] lg:static lg:z-auto lg:translate-x-0",
             sidebarOpen ? "translate-x-0" : "-translate-x-full",
           )}
         >
-          <div className="flex h-full flex-col gap-4">
-            <div className="flex items-center justify-between px-1">
-              <Link href="/dashboard/admin" className="group inline-flex items-center gap-2">
-                <div className="flex size-9 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-sm">
-                  <ShieldCheck className="size-4" />
-                </div>
-                <div>
-                  <p className="text-sm font-black tracking-wide text-slate-900">STYLEHUB</p>
-                  <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">{TEXTOS.centro[language]}</p>
+          <div className="flex h-full flex-col">
+            <div className="flex h-14 items-center justify-between border-b border-zinc-200/80 px-4">
+              <Link href="/dashboard/admin" className="inline-flex items-center gap-2.5">
+                <Image
+                  src="/brand/stylehub-sh.png"
+                  alt="Stylehub"
+                  width={28}
+                  height={28}
+                  className="size-7 rounded-md"
+                />
+                <div className="leading-tight">
+                  <p className="text-[15px] font-medium tracking-[-0.02em] text-zinc-900">Stylehub</p>
+                  <p className="text-[11px] text-zinc-500">{TEXTOS.centro[language]}</p>
                 </div>
               </Link>
               <button
                 type="button"
                 onClick={() => setSidebarOpen(false)}
-                className="inline-flex size-8 items-center justify-center rounded-md border border-slate-200 text-slate-600 lg:hidden"
+                className="inline-flex size-8 items-center justify-center rounded-lg text-zinc-500 transition-colors duration-150 hover:bg-zinc-200/60 hover:text-zinc-900 lg:hidden"
                 aria-label={TEXTOS.cerrarMenu[language]}
               >
-                <X className="size-4" />
+                <X className="size-4" strokeWidth={1.5} />
               </button>
             </div>
 
-            {/* Aquí había un "Estado global: Operativo" fijo, siempre en verde, que no medía nada. El estado real de los
-                módulos está en el Resumen del panel ("Estado general"). */}
-            <Separator />
+            <div className="flex-1 overflow-y-auto px-3 py-5">
+              <p className="mb-2 px-2.5 text-xs font-medium text-zinc-500">{TEXTOS.navegacion[language]}</p>
+              <nav className="space-y-1">
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = item.pestana
+                    ? activePath === "/dashboard/admin" && pestanaActual === item.pestana
+                    : rutaActiva(activePath, item.href, "/dashboard/admin");
 
-            <nav className="space-y-1">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                // Las pestañas comparten ruta: se distinguen por ?pestana=. Negocios, Citas y Soporte son rutas propias.
-                const isActive = item.pestana
-                  ? activePath === "/dashboard/admin" && pestanaActual === item.pestana
-                  : rutaActiva(activePath, item.href, "/dashboard/admin");
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setSidebarOpen(false)}
+                      className={cn(
+                        "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors duration-150",
+                        isActive ? "bg-zinc-900 text-white" : "text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900",
+                      )}
+                    >
+                      <Icon className={cn("size-4 shrink-0", isActive ? "text-white" : "text-zinc-500")} strokeWidth={1.5} />
+                      <span className="truncate">{item.label[language]}</span>
+                      {isActive ? <ChevronRight className="ml-auto size-4 text-white" /> : null}
+                    </Link>
+                  );
+                })}
+              </nav>
+            </div>
 
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setSidebarOpen(false)}
-                    className={cn(
-                      "group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition",
-                      isActive ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100",
-                    )}
-                  >
-                    <Icon className={cn("size-4", isActive ? "text-white" : "text-slate-500")} />
-                    <span>{item.label[language]}</span>
-                    {/* Solo en la activa, como en cliente y negocio: en todas parecía un submenú desplegable */}
-                    {isActive ? <ChevronRight className="ml-auto size-4 text-white" /> : null}
-                  </Link>
-                );
-              })}
-            </nav>
-
-            <div className="mt-auto rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <p className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600">
-                <Sparkles className="size-3.5 text-indigo-500" />
-                {TEXTOS.modoAdmin[language]}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">{TEXTOS.controlTotal[language]}</p>
+            <div className="border-t border-zinc-200/80 p-3">
+              <div className="rounded-xl border border-zinc-200/80 bg-white p-3.5">
+                <p className="text-xs font-medium text-zinc-900">{TEXTOS.modoAdmin[language]}</p>
+                <p className="mt-1 text-xs leading-5 text-zinc-500">{TEXTOS.controlTotal[language]}</p>
+              </div>
             </div>
           </div>
         </aside>
@@ -219,75 +232,81 @@ export default function AdminDashboardShell({ children }: AdminDashboardShellPro
         {sidebarOpen ? (
           <div
             role="presentation"
-            className="fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-sm lg:hidden"
+            className="fixed inset-0 z-40 bg-zinc-950/30 backdrop-blur-[2px] lg:hidden"
             onClick={() => setSidebarOpen(false)}
           />
         ) : null}
 
-        <section className="min-w-0">
-          <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur-sm sm:px-6">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Button variant="outline" size="icon" className="lg:hidden" onClick={() => setSidebarOpen(true)} aria-label={TEXTOS.abrirMenu[language]}>
-                  <Menu className="size-4" />
-                </Button>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">{TEXTOS.administracion[language]}</p>
-                  <p className="text-sm font-bold text-slate-900">{TEXTOS.panelOficial[language]}</p>
-                </div>
+        <section className="flex min-w-0 min-h-screen flex-col">
+          <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-zinc-200/80 bg-white/95 px-4 backdrop-blur-xs sm:px-6 lg:px-8">
+            <div className="flex min-w-0 items-center gap-3">
+              <button
+                type="button"
+                className="inline-flex size-9 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 lg:hidden"
+                onClick={() => setSidebarOpen(true)} aria-label={TEXTOS.abrirMenu[language]}>
+                <Menu className="size-4" strokeWidth={1.5} />
+              </button>
+              <div className="flex min-w-0 items-center gap-2 text-sm">
+                <span className="hidden text-zinc-400 sm:inline">{TEXTOS.administracion[language]}</span>
+                <span className="hidden text-zinc-300 sm:inline">/</span>
+                <span className="truncate font-medium text-zinc-900">{activeNav.label[language]}</span>
               </div>
+            </div>
 
-              <div className="flex items-center gap-2">
-                <div className="relative" ref={avatarMenuRef}>
-                  <button
-                    type="button"
-                    onClick={() => setMenuAbiertoEn((abiertoEn) => (abiertoEn === pathname ? null : pathname))}
-                    className="inline-flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-slate-300 bg-white text-sm font-bold text-slate-900 shadow-sm transition hover:shadow-md"
-                    aria-label={TEXTOS.menuUsuario[language]}
-                    aria-haspopup="menu"
-                    aria-expanded={avatarMenuOpen}
+            <div className="flex items-center gap-2.5">
+              <SelectorIdioma />
+
+              <div className="relative" ref={avatarMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setMenuAbiertoEn((abiertoEn) => (abiertoEn === pathname ? null : pathname))}
+                  className="inline-flex size-9 items-center justify-center overflow-hidden rounded-full border border-zinc-200 bg-zinc-100 text-xs font-medium text-zinc-800 transition-colors duration-150 hover:border-zinc-300"
+                  aria-label={TEXTOS.menuUsuario[language]}
+                  aria-haspopup="menu"
+                  aria-expanded={avatarMenuOpen}
+                >
+                  {avatarImage ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={avatarImage} alt={userDisplayName} className="size-full object-cover" />
+                  ) : (
+                    <span>{userInitials}</span>
+                  )}
+                </button>
+
+                {avatarMenuOpen ? (
+                  <div
+                    className="enter-soft absolute right-0 top-11 z-50 w-56 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-[0_8px_24px_rgba(24,24,27,0.08)]"
+                    role="menu"
                   >
-                    {avatarImage ? (
-                      <span
-                        className="h-full w-full bg-cover bg-center"
-                        aria-label={userDisplayName}
-                        style={{ backgroundImage: `url(${avatarImage})` }}
-                      />
-                    ) : (
-                      <span>{userInitials}</span>
-                    )}
-                  </button>
-
-                  {avatarMenuOpen ? (
-                    <div className="absolute right-0 top-12 z-50 w-56 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl" role="menu">
-                      <div className="border-b border-slate-200 px-3 py-2">
-                        <p className="truncate text-sm font-semibold text-slate-900">{userDisplayName}</p>
-                        <p className="text-xs text-slate-500">{isGoogleLogin ? "Google" : TEXTOS.correoYContrasena[language]}</p>
-                      </div>
-
-                      <Link
-                        href="/"
-                        onClick={() => setMenuAbiertoEn(null)}
-                        className="mt-1 flex w-full items-center rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
-                        role="menuitem"
-                      >
-                        {TEXTOS.irAlSitio[language]}
-                      </Link>
-                      <button
-                        type="button"
-                        disabled={loggingOut}
-                        onClick={() => {
-                          setMenuAbiertoEn(null);
-                          setLogoutDialogOpen(true);
-                        }}
-                        className="flex w-full items-center rounded-xl px-3 py-2 text-left text-sm font-medium text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-70"
-                        role="menuitem"
-                      >
-                        {loggingOut ? TEXTOS.cerrando[language] : TEXTOS.cerrarSesion[language]}
-                      </button>
+                    <div className="border-b border-zinc-200/80 px-2.5 py-2">
+                      <p className="truncate text-sm font-medium text-zinc-900">{userDisplayName}</p>
+                      <p className="text-xs text-zinc-500">{isGoogleLogin ? "Google" : TEXTOS.correoYContrasena[language]}</p>
                     </div>
-                  ) : null}
-                </div>
+
+                    <Link
+                      href="/"
+                      onClick={() => setMenuAbiertoEn(null)}
+                      className="mt-1 flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-900"
+                      role="menuitem"
+                    >
+                      <Home className="size-4 text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
+                      <span>{TEXTOS.irAlSitio[language]}</span>
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={loggingOut}
+                      onClick={() => {
+                        setMenuAbiertoEn(null);
+                        setLogoutDialogOpen(true);
+                      }}
+                      className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm text-red-700 transition-colors duration-150 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                      role="menuitem"
+                    >
+                      <LogOut className="size-4 text-red-600" strokeWidth={1.5} aria-hidden="true" />
+                      <span>{loggingOut ? TEXTOS.cerrando[language] : TEXTOS.cerrarSesion[language]}</span>
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </div>
           </header>
@@ -296,9 +315,7 @@ export default function AdminDashboardShell({ children }: AdminDashboardShellPro
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>{TEXTOS.preguntaCerrar[language]}</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {TEXTOS.avisoCerrar[language]}
-                </AlertDialogDescription>
+                <AlertDialogDescription>{TEXTOS.avisoCerrar[language]}</AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel
@@ -334,7 +351,7 @@ export default function AdminDashboardShell({ children }: AdminDashboardShellPro
             </AlertDialogContent>
           </AlertDialog>
 
-          <div className="px-4 py-5 sm:px-6">{children}</div>
+          <div className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</div>
         </section>
       </div>
     </main>

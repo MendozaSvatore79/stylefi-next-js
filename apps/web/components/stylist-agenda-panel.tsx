@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Plus, X } from "lucide-react";
 
 import { useToast } from "@/components/toast";
-import { useLanguage } from "@/lib/language-context";
 import { api } from "@/lib/api";
+import { useLanguage } from "@/lib/language-context";
 
 type Servicio = { id: string; service_name: string; branch_id: string | null; duration_minutes: number | null };
 type Bloque = { dayOfWeek: number; start: string; end: string };
@@ -14,7 +15,6 @@ const DIAS = {
   es: ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"],
   en: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
 };
-const fechaHora = new Intl.DateTimeFormat("es-MX", { timeZone: "America/Mexico_City", dateStyle: "medium", timeStyle: "short" });
 
 async function pedir<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await api(url, { cache: "no-store", headers: { "Content-Type": "application/json" }, ...init });
@@ -23,10 +23,6 @@ async function pedir<T>(url: string, init?: RequestInit): Promise<T> {
   return datos;
 }
 
-/**
- * Servicios, horario semanal y ausencias de un estilista. Sin servicios u horario no recibe citas:
- * la disponibilidad sale de aquí (lib/availability.ts). El descanso es el hueco entre bloques.
- */
 export default function StylistAgendaPanel({
   stylistId,
   branchId,
@@ -41,6 +37,7 @@ export default function StylistAgendaPanel({
   const { showToast } = useToast();
   const { language } = useLanguage();
   const en = language === "en";
+
   const [servicios, setServicios] = useState<Servicio[]>([]);
   const [elegidos, setElegidos] = useState<string[]>(serviceIds);
   const [bloques, setBloques] = useState<Bloque[]>([]);
@@ -48,14 +45,48 @@ export default function StylistAgendaPanel({
   const [nueva, setNueva] = useState({ startsAt: "", endsAt: "", reason: "" });
   const [guardando, setGuardando] = useState<string | null>(null);
 
+  const fechaHora = useMemo(
+    () =>
+      new Intl.DateTimeFormat(en ? "en-US" : "es-MX", {
+        timeZone: "America/Mexico_City",
+        dateStyle: "medium",
+        timeStyle: "short",
+      }),
+    [en],
+  );
+
   useEffect(() => {
-    void pedir<{ services: Servicio[] }>("/api/business/services").then((d) => setServicios(d.services ?? []));
-    void pedir<{ blocks: Bloque[] }>(`/api/business/stylists/schedule?stylistId=${stylistId}`).then((d) => setBloques(d.blocks));
-    void pedir<{ absences: Ausencia[] }>(`/api/business/stylists/absences?stylistId=${stylistId}`).then((d) => setAusencias(d.absences));
-  }, [stylistId]);
+    let active = true;
+    void Promise.all([
+      pedir<{ services: Servicio[] }>("/api/business/services"),
+      pedir<{ blocks: Bloque[] }>(`/api/business/stylists/schedule?stylistId=${stylistId}`),
+      pedir<{ absences: Ausencia[] }>(`/api/business/stylists/absences?stylistId=${stylistId}`),
+    ])
+      .then(([s, b, a]) => {
+        if (!active) return;
+        setServicios(s.services ?? []);
+        setBloques(b.blocks ?? []);
+        setAusencias(a.absences ?? []);
+      })
+      .catch(() => {
+        if (active) {
+          showToast({
+            type: "error",
+            title: en ? "Could not load schedule" : "No se pudo cargar la agenda",
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [en, showToast, stylistId]);
 
   const avisar = (ok: boolean, mensaje: string) =>
-    showToast({ type: ok ? "success" : "error", title: ok ? (en ? "Saved" : "Guardado") : en ? "Could not save" : "No se pudo guardar", message: mensaje });
+    showToast({
+      type: ok ? "success" : "error",
+      title: ok ? (en ? "Saved" : "Guardado") : en ? "Could not save" : "No se pudo guardar",
+      message: mensaje,
+    });
 
   async function guardar(que: string, accion: () => Promise<unknown>, exito: string) {
     setGuardando(que);
@@ -70,17 +101,15 @@ export default function StylistAgendaPanel({
     }
   }
 
-  // Solo los servicios de la sucursal del estilista: uno sin sucursal no lo ve ni lo reserva ningún cliente
-  // (regla de producto: cada servicio pertenece a una sucursal). Sin sucursal, el estilista no tiene servicios.
   const disponibles = branchId ? servicios.filter((s) => s.branch_id === branchId) : [];
   const dias = DIAS[en ? "en" : "es"];
 
   return (
-    <div className="mt-4 min-w-0 space-y-5 rounded-2xl border border-slate-200 bg-white p-4">
+    <div className="mt-4 min-w-0 space-y-5 rounded-xl border border-zinc-200 bg-white p-4">
       <section>
-        <h3 className="text-sm font-bold text-slate-800">{en ? "Services this stylist offers" : "Servicios que hace"}</h3>
+        <h4 className="text-xs font-medium text-zinc-900">{en ? "Services this stylist offers" : "Servicios asignados"}</h4>
         {disponibles.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-500">
+          <p className="mt-2 text-xs text-zinc-500">
             {!branchId
               ? en
                 ? "Assign a branch to this stylist first."
@@ -92,11 +121,12 @@ export default function StylistAgendaPanel({
         ) : (
           <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
             {disponibles.map((s) => (
-              <label key={s.id} className="flex items-center gap-2 text-sm text-slate-700">
+              <label key={s.id} className="flex items-center gap-2 text-xs text-zinc-700">
                 <input
                   type="checkbox"
                   checked={elegidos.includes(s.id)}
                   onChange={() => setElegidos((e) => (e.includes(s.id) ? e.filter((x) => x !== s.id) : [...e, s.id]))}
+                  className="size-4 rounded border-zinc-300 accent-zinc-900"
                 />
                 {s.service_name}
               </label>
@@ -107,25 +137,33 @@ export default function StylistAgendaPanel({
           type="button"
           disabled={guardando !== null}
           onClick={() =>
-            void guardar("servicios", () => pedir("/api/business/stylists/services", { method: "PUT", body: JSON.stringify({ stylistId, serviceIds: elegidos.filter((id) => disponibles.some((s) => s.id === id)) }) }), en ? "Services updated." : "Servicios actualizados.")
+            void guardar(
+              "servicios",
+              () =>
+                pedir("/api/business/stylists/services", {
+                  method: "PUT",
+                  body: JSON.stringify({ stylistId, serviceIds: elegidos.filter((id) => disponibles.some((s) => s.id === id)) }),
+                }),
+              en ? "Services updated." : "Servicios actualizados.",
+            )
           }
-          className="mt-3 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+          className="mt-3 h-8 rounded-lg bg-zinc-900 px-3 text-xs font-medium text-white transition-colors duration-150 hover:bg-zinc-800 disabled:opacity-50"
         >
           {guardando === "servicios" ? (en ? "Saving..." : "Guardando...") : en ? "Save services" : "Guardar servicios"}
         </button>
       </section>
 
-      <section>
-        <h3 className="text-sm font-bold text-slate-800">{en ? "Weekly schedule" : "Horario semanal"}</h3>
-        <p className="mt-1 text-xs text-slate-500">
+      <section className="border-t border-zinc-200/80 pt-4">
+        <h4 className="text-xs font-medium text-zinc-900">{en ? "Weekly schedule" : "Horario semanal"}</h4>
+        <p className="mt-1 text-xs text-zinc-500">
           {en
-            ? "Add one or more blocks per day. The break is the gap between blocks; a day without blocks is a day off."
-            : "Agrega uno o más bloques por día. El descanso es el hueco entre bloques; un día sin bloques es día libre."}
+            ? "Add one or more blocks per day. Gaps act as breaks; days without blocks are days off."
+            : "Agrega uno o más bloques por día. Los huecos funcionan como descanso; un día sin bloques es libre."}
         </p>
         <div className="mt-3 grid gap-2">
           {dias.map((nombre, dia) => (
-            <div key={dia} className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2">
-              <span className="w-24 shrink-0 text-sm font-semibold text-slate-700">{nombre}</span>
+            <div key={dia} className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-zinc-200/70 bg-zinc-50/70 px-3 py-2">
+              <span className="w-24 shrink-0 text-xs font-medium text-zinc-700">{nombre}</span>
               {bloques.map((b, i) =>
                 b.dayOfWeek !== dia ? null : (
                   <span key={i} className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-1 sm:flex sm:w-auto">
@@ -135,24 +173,24 @@ export default function StylistAgendaPanel({
                       value={b.start}
                       aria-label={`${nombre} ${en ? "start" : "inicio"}`}
                       onChange={(e) => setBloques((bs) => bs.map((x, j) => (j === i ? { ...x, start: e.target.value } : x)))}
-                      className="h-9 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-1.5 text-xs sm:w-auto sm:px-2 sm:text-sm"
+                      className="h-8 w-full min-w-0 rounded-md border border-zinc-200 bg-white px-2 font-mono text-xs text-zinc-900 sm:w-auto tabular-nums"
                     />
-                    <span className="text-slate-400">–</span>
+                    <span className="text-zinc-400">–</span>
                     <input
                       type="time"
                       step={300}
                       value={b.end}
                       aria-label={`${nombre} ${en ? "end" : "fin"}`}
                       onChange={(e) => setBloques((bs) => bs.map((x, j) => (j === i ? { ...x, end: e.target.value } : x)))}
-                      className="h-9 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-1.5 text-xs sm:w-auto sm:px-2 sm:text-sm"
+                      className="h-8 w-full min-w-0 rounded-md border border-zinc-200 bg-white px-2 font-mono text-xs text-zinc-900 sm:w-auto tabular-nums"
                     />
                     <button
                       type="button"
                       aria-label={en ? "Remove block" : "Quitar bloque"}
                       onClick={() => setBloques((bs) => bs.filter((_, j) => j !== i))}
-                      className="rounded px-1.5 text-red-600 hover:bg-red-50"
+                      className="inline-flex size-7 items-center justify-center rounded-md text-zinc-400 transition-colors duration-150 hover:bg-red-50 hover:text-red-700"
                     >
-                      ×
+                      <X className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
                     </button>
                   </span>
                 ),
@@ -160,11 +198,14 @@ export default function StylistAgendaPanel({
               <button
                 type="button"
                 onClick={() => setBloques((bs) => [...bs, { dayOfWeek: dia, start: "10:00", end: "14:00" }])}
-                className="rounded-lg border border-dashed border-slate-300 px-2 py-1 text-xs font-semibold text-slate-600 hover:border-emerald-400"
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-dashed border-zinc-300 bg-white px-2 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:border-zinc-500 hover:text-zinc-900"
               >
-                + {en ? "Block" : "Bloque"}
+                <Plus className="size-3" strokeWidth={1.5} aria-hidden="true" />
+                {en ? "Block" : "Bloque"}
               </button>
-              {!bloques.some((b) => b.dayOfWeek === dia) && <span className="text-xs text-slate-400">{en ? "Day off" : "Día libre"}</span>}
+              {!bloques.some((b) => b.dayOfWeek === dia) ? (
+                <span className="text-xs text-zinc-400">{en ? "Day off" : "Día libre"}</span>
+              ) : null}
             </div>
           ))}
         </div>
@@ -175,29 +216,34 @@ export default function StylistAgendaPanel({
             void guardar(
               "horario",
               async () => {
-                const d = await pedir<{ blocks: Bloque[] }>("/api/business/stylists/schedule", { method: "PUT", body: JSON.stringify({ stylistId, blocks: bloques }) });
+                const d = await pedir<{ blocks: Bloque[] }>("/api/business/stylists/schedule", {
+                  method: "PUT",
+                  body: JSON.stringify({ stylistId, blocks: bloques }),
+                });
                 setBloques(d.blocks);
               },
               en ? "Schedule updated." : "Horario actualizado.",
             )
           }
-          className="mt-3 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+          className="mt-3 h-8 rounded-lg bg-zinc-900 px-3 text-xs font-medium text-white transition-colors duration-150 hover:bg-zinc-800 disabled:opacity-50"
         >
           {guardando === "horario" ? (en ? "Saving..." : "Guardando...") : en ? "Save schedule" : "Guardar horario"}
         </button>
       </section>
 
-      <section>
-        <h3 className="text-sm font-bold text-slate-800">{en ? "Time off" : "Ausencias"}</h3>
-        <p className="mt-1 text-xs text-slate-500">
-          {en ? "Vacation, appointments or any time off: clients can't book during it." : "Vacaciones, cita médica o cualquier rato en que no atiende: en ese tiempo no se le puede reservar."}
+      <section className="border-t border-zinc-200/80 pt-4">
+        <h4 className="text-xs font-medium text-zinc-900">{en ? "Time off" : "Ausencias"}</h4>
+        <p className="mt-1 text-xs text-zinc-500">
+          {en
+            ? "Vacation or unavailable blocks: clients cannot book during these intervals."
+            : "Vacaciones o bloqueos puntuales: en estos intervalos no se puede reservar."}
         </p>
-        <ul className="mt-2 space-y-1.5">
+        <ul className="mt-2.5 space-y-1.5">
           {ausencias.map((a) => (
-            <li key={a.id} className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">
-              <span>
+            <li key={a.id} className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200/70 bg-zinc-50/70 px-3 py-2 text-xs">
+              <span className="font-mono text-zinc-800 tabular-nums">
                 {fechaHora.format(new Date(a.starts_at))} – {fechaHora.format(new Date(a.ends_at))}
-                {a.reason ? <span className="text-slate-500"> · {a.reason}</span> : null}
+                {a.reason ? <span className="font-sans text-zinc-500"> · {a.reason}</span> : null}
               </span>
               <button
                 type="button"
@@ -211,18 +257,38 @@ export default function StylistAgendaPanel({
                     en ? "Time off removed." : "Ausencia quitada.",
                   )
                 }
-                className="text-xs font-semibold text-red-600 hover:underline"
+                className="text-xs font-medium text-red-700 hover:underline"
               >
                 {en ? "Remove" : "Quitar"}
               </button>
             </li>
           ))}
-          {ausencias.length === 0 && <li className="text-sm text-slate-500">{en ? "No upcoming time off." : "Sin ausencias próximas."}</li>}
+          {ausencias.length === 0 ? <li className="text-xs text-zinc-500">{en ? "No upcoming time off." : "Sin ausencias próximas."}</li> : null}
         </ul>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          <input type="datetime-local" step={300} value={nueva.startsAt} aria-label={en ? "From" : "Desde"} onChange={(e) => setNueva({ ...nueva, startsAt: e.target.value })} className="h-9 w-full min-w-0 rounded-lg border border-slate-200 px-2 text-sm" />
-          <input type="datetime-local" step={300} value={nueva.endsAt} aria-label={en ? "Until" : "Hasta"} onChange={(e) => setNueva({ ...nueva, endsAt: e.target.value })} className="h-9 w-full min-w-0 rounded-lg border border-slate-200 px-2 text-sm" />
-          <input value={nueva.reason} maxLength={120} placeholder={en ? "Reason (optional)" : "Motivo (opcional)"} onChange={(e) => setNueva({ ...nueva, reason: e.target.value })} className="h-9 w-full min-w-0 rounded-lg border border-slate-200 px-2 text-sm" />
+          <input
+            type="datetime-local"
+            step={300}
+            value={nueva.startsAt}
+            aria-label={en ? "From" : "Desde"}
+            onChange={(e) => setNueva({ ...nueva, startsAt: e.target.value })}
+            className="h-9 w-full min-w-0 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-900"
+          />
+          <input
+            type="datetime-local"
+            step={300}
+            value={nueva.endsAt}
+            aria-label={en ? "Until" : "Hasta"}
+            onChange={(e) => setNueva({ ...nueva, endsAt: e.target.value })}
+            className="h-9 w-full min-w-0 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-900"
+          />
+          <input
+            value={nueva.reason}
+            maxLength={120}
+            placeholder={en ? "Reason (optional)" : "Motivo (opcional)"}
+            onChange={(e) => setNueva({ ...nueva, reason: e.target.value })}
+            className="h-9 w-full min-w-0 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-900 placeholder:text-zinc-400"
+          />
           <button
             type="button"
             disabled={guardando !== null || !nueva.startsAt || !nueva.endsAt}
@@ -230,16 +296,19 @@ export default function StylistAgendaPanel({
               void guardar(
                 "ausencia",
                 async () => {
-                  const d = await pedir<{ absence: Ausencia }>("/api/business/stylists/absences", { method: "POST", body: JSON.stringify({ stylistId, ...nueva }) });
+                  const d = await pedir<{ absence: Ausencia }>("/api/business/stylists/absences", {
+                    method: "POST",
+                    body: JSON.stringify({ stylistId, ...nueva }),
+                  });
                   setAusencias((xs) => [...xs, d.absence].sort((x, y) => x.starts_at.localeCompare(y.starts_at)));
                   setNueva({ startsAt: "", endsAt: "", reason: "" });
                 },
                 en ? "Time off added." : "Ausencia agregada.",
               )
             }
-            className="h-9 rounded-lg bg-slate-800 px-3 text-xs font-semibold text-white hover:bg-slate-900 disabled:opacity-60"
+            className="h-9 rounded-lg bg-zinc-900 px-3 text-xs font-medium text-white transition-colors duration-150 hover:bg-zinc-800 disabled:opacity-50"
           >
-            {en ? "Add" : "Agregar"}
+            {en ? "Add time off" : "Agregar ausencia"}
           </button>
         </div>
       </section>

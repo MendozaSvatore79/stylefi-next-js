@@ -1,7 +1,7 @@
 "use client"; // Las pantallas de error de Next son componentes de cliente
 
+import Image from "next/image";
 import Link from "next/link";
-
 import { captureException } from "@sentry/browser";
 import { useEffect } from "react";
 
@@ -12,31 +12,43 @@ import { codigoDeError, TEXTO_ERROR } from "@/lib/pagina-error";
 export default function PantallaDeError({ error, retry }: { error: unknown; retry: () => void }) {
   const codigo = codigoDeError(error);
   const texto = TEXTO_ERROR[useLanguage().language];
-  // Los errores que atrapa esta pantalla no llegan a window.onerror: se reportan aquí (sin DSN no hace nada).
-  // Con digest el error salió del servidor y ya lo reportó onRequestError (instrumentation.ts): no se repite.
+
   useEffect(() => {
     if (!codigoDeError(error)) captureException(error);
   }, [error]);
+
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-50 px-4 py-10 text-center">
-      <p className="text-sm font-bold tracking-[0.3em] text-slate-900">STYLEHUB</p>
-      <h1 className="text-2xl font-semibold text-slate-900">{texto.titulo}</h1>
-      <p role="alert" className="max-w-md text-sm text-slate-600">
-        {texto.detalle}
-      </p>
-      <div className="flex gap-3">
-        <button
-          type="button"
-          onClick={() => retry()}
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700"
-        >
-          {texto.reintentar}
-        </button>
-        <Link href="/" className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-white">
-          {texto.inicio}
-        </Link>
+    <main className="flex min-h-screen items-center justify-center bg-[#f7f5f0] px-4 py-10 text-center text-zinc-900">
+      <div className="w-full max-w-md rounded-2xl border border-zinc-200/85 bg-white p-8 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+        <div className="mx-auto inline-flex items-center gap-2">
+          <Image src="/brand/stylehub-sh.png" alt="" width={28} height={28} className="size-7 rounded-md" />
+          <span className="text-base font-medium tracking-[-0.02em]">Stylehub</span>
+        </div>
+        <h1 className="mt-6 text-2xl font-medium tracking-[-0.02em] text-zinc-900">{texto.titulo}</h1>
+        <p role="alert" className="mt-2 text-sm leading-6 text-zinc-600">
+          {texto.detalle}
+        </p>
+        <div className="mt-6 flex items-center justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => retry()}
+            className="inline-flex h-10 items-center justify-center rounded-lg bg-zinc-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-zinc-800"
+          >
+            {texto.reintentar}
+          </button>
+          <Link
+            href="/"
+            className="inline-flex h-10 items-center justify-center rounded-lg border border-zinc-200 bg-white px-4 text-sm font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50"
+          >
+            {texto.inicio}
+          </Link>
+        </div>
+        {codigo ? (
+          <p className="mt-4 font-mono text-xs text-zinc-400">
+            {texto.codigo}: {codigo}
+          </p>
+        ) : null}
       </div>
-      {codigo ? <p className="text-xs text-slate-400">{texto.codigo}: {codigo}</p> : null}
     </main>
   );
 }
