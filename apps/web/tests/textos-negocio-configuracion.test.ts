@@ -7,15 +7,13 @@ const fuente = readFileSync(path.resolve(import.meta.dirname, "..", "app/(con-se
 const tabla = fuente.match(/const T = \{([\s\S]*?)\n\} as const;/)?.[1] ?? "";
 const codigo = fuente.replace(/const T = \{[\s\S]*?\n\} as const;/, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
-describe("Retiros y pagos SPEI: sin datos inventados de suscripción", () => {
+describe("Facturación: sin datos inventados de suscripción ni retiros", () => {
   it("ya no muestra un plan, un precio, una fecha de pago ni un botón de cambiar plan", () => {
     for (const x of ["Plan Premium", "29.99", "Próximo pago", "Next payment", "Cambiar plan", "Change plan", "planActivo", "precioPlan", "proximoPago", "cambiarPlan"]) expect(fuente).not.toContain(x);
   });
 
-  it("expone retiros SPEI y cuenta CLABE reales conectados al backend (sin prometer que no tiene costo)", () => {
-    expect(codigo).toContain("/api/business/payouts");
-    expect(codigo).toContain("/api/business/payouts/account");
-    expect(codigo).toContain("/api/business/payouts/withdraw");
+  it("no ofrece retiros por CLABE (decisión del 2026-11-25) ni promete que no tiene costo", () => {
+    expect(codigo).not.toContain("/api/business/payouts");
     expect(fuente).not.toMatch(/no tiene costo|free of charge|no cost/i);
   });
 });

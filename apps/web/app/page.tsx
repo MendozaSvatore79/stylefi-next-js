@@ -62,7 +62,7 @@ const estilos = [
 
 const rolesPlataforma = [
   { indice: "01", rol: "Cliente", resumen: "Explora salones verificados, guarda favoritos y reserva en el horario libre." },
-  { indice: "02", rol: "Negocio", resumen: "Configura hasta tres sucursales, catálogo de servicios, estilistas y retiros SPEI." },
+  { indice: "02", rol: "Negocio", resumen: "Configura hasta tres sucursales, catálogo de servicios, estilistas y agenda." },
   { indice: "03", rol: "Administración", resumen: "Aprueba sucursales, audita cuentas y controla módulos en mantenimiento." },
   { indice: "04", rol: "Recordatorios", resumen: "Avisos por correo antes de cada cita confirmada para reducir inasistencias." },
 ];
@@ -315,7 +315,7 @@ export default async function Home() {
                     Coordina estilistas, ausencias y cierres de cita
                   </h3>
                   <p className="mt-2 text-sm leading-6 text-zinc-600">
-                    Reprograma en segundos, consulta tus ingresos del mes y administra tus liquidaciones SPEI.
+                    Reprograma en segundos y consulta tus ingresos del mes.
                   </p>
                 </div>
                 <Link
