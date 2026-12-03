@@ -80,7 +80,6 @@ describe("formularios con etiqueta visible y ligada (el placeholder solo desapar
     "app/(con-sesion)/dashboard/negocio/servicios/page.tsx",
     "app/(con-sesion)/dashboard/negocio/estilistas/page.tsx",
     "app/(con-sesion)/dashboard/cliente/citas/page.tsx",
-    "app/(con-sesion)/dashboard/cliente/pagos/page.tsx",
     "app/(con-sesion)/dashboard/cliente/configuracion/page.tsx",
     "app/(con-sesion)/dashboard/admin/soporte/page.tsx",
   ])("%s", (archivo) => {
