@@ -1,15 +1,24 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Plus, X } from "lucide-react";
 
 import { useToast } from "@/components/toast";
 import { api } from "@/lib/api";
+import { avisoDeCitasAfectadas, resumenDelCambio, type CitaAfectada } from "@/lib/ausencias";
 import { useLanguage } from "@/lib/language-context";
 
 type Servicio = { id: string; service_name: string; branch_id: string | null; duration_minutes: number | null };
 type Bloque = { dayOfWeek: number; start: string; end: string };
-type Ausencia = { id: string; starts_at: string; ends_at: string; reason: string | null };
+type Ausencia = {
+  id: string;
+  starts_at: string;
+  ends_at: string;
+  reason: string | null;
+  /** Citas que el estilista todavía tiene dentro de la ausencia (decisión del 2026-12-02). */
+  affectedAppointments?: CitaAfectada[];
+};
 
 const DIAS = {
   es: ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"],
@@ -37,6 +46,7 @@ export default function StylistAgendaPanel({
   const { showToast } = useToast();
   const { language } = useLanguage();
   const en = language === "en";
+  const LANG = en ? "en" : "es";
 
   const [servicios, setServicios] = useState<Servicio[]>([]);
   const [elegidos, setElegidos] = useState<string[]>(serviceIds);
@@ -88,11 +98,34 @@ export default function StylistAgendaPanel({
       message: mensaje,
     });
 
+  /** Si la acción devuelve un texto, ese es el aviso de éxito; si no, `exito`. */
   async function guardar(que: string, accion: () => Promise<unknown>, exito: string) {
     setGuardando(que);
     try {
-      await accion();
-      avisar(true, exito);
+      const mensaje = await accion();
+      avisar(true, typeof mensaje === "string" ? mensaje : exito);
+      onSaved();
+    } catch (error) {
+      avisar(false, error instanceof Error ? error.message : "");
+    } finally {
+      setGuardando(null);
+    }
+  }
+
+  /** Mueve las citas de la ausencia a otros estilistas libres a la misma hora; las que quedan se siguen mostrando. */
+  async function moverCitas(ausenciaId: string) {
+    setGuardando(`mover-${ausenciaId}`);
+    try {
+      const d = await pedir<{ moved: number; remaining: CitaAfectada[] }>("/api/business/appointments/cambiar-estilista", {
+        method: "POST",
+        body: JSON.stringify({ absenceId: ausenciaId }),
+      });
+      setAusencias((xs) => xs.map((x) => (x.id === ausenciaId ? { ...x, affectedAppointments: d.remaining } : x)));
+      showToast({
+        type: d.remaining.length > 0 ? "info" : "success",
+        title: en ? "Stylist change" : "Cambio de estilista",
+        message: resumenDelCambio(d.moved, d.remaining.length, LANG),
+      });
       onSaved();
     } catch (error) {
       avisar(false, error instanceof Error ? error.message : "");
@@ -240,7 +273,8 @@ export default function StylistAgendaPanel({
         </p>
         <ul className="mt-2.5 space-y-1.5">
           {ausencias.map((a) => (
-            <li key={a.id} className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200/70 bg-zinc-50/70 px-3 py-2 text-xs">
+            <li key={a.id} className="rounded-lg border border-zinc-200/70 bg-zinc-50/70 px-3 py-2 text-xs">
+              <div className="flex items-center justify-between gap-3">
               <span className="font-mono text-zinc-800 tabular-nums">
                 {fechaHora.format(new Date(a.starts_at))} – {fechaHora.format(new Date(a.ends_at))}
                 {a.reason ? <span className="font-sans text-zinc-500"> · {a.reason}</span> : null}
@@ -261,6 +295,44 @@ export default function StylistAgendaPanel({
               >
                 {en ? "Remove" : "Quitar"}
               </button>
+              </div>
+              {avisoDeCitasAfectadas(a.affectedAppointments?.length ?? 0, LANG) ? (
+                <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50/70 p-2.5 text-amber-900">
+                  <p className="font-medium">{avisoDeCitasAfectadas(a.affectedAppointments?.length ?? 0, LANG)}</p>
+                  <ul className="mt-1.5 space-y-0.5">
+                    {(a.affectedAppointments ?? []).map((c) => (
+                      <li key={c.id}>
+                        <span className="font-mono tabular-nums">{fechaHora.format(new Date(c.scheduled_at))}</span> · {c.service_name} ·{" "}
+                        {c.client_name}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <button
+                      type="button"
+                      disabled={guardando !== null}
+                      onClick={() => void moverCitas(a.id)}
+                      className="h-8 rounded-lg bg-zinc-900 px-3 text-xs font-medium text-white transition-colors duration-150 hover:bg-zinc-800 disabled:opacity-50"
+                    >
+                      {guardando === `mover-${a.id}`
+                        ? en
+                          ? "Moving..."
+                          : "Moviendo..."
+                        : en
+                          ? "Move to another stylist"
+                          : "Mover a otro estilista"}
+                    </button>
+                    <Link href="/dashboard/negocio/citas" className="font-medium underline underline-offset-2">
+                      {en ? "Reschedule or cancel in Appointments" : "Reagendar o cancelar en Citas"}
+                    </Link>
+                  </div>
+                  <p className="mt-1.5 text-amber-800/90">
+                    {en
+                      ? "Each appointment keeps its time with a free stylist who offers the service. The client gets an email and can cancel up to the appointment time; if they paid by card, with a full refund."
+                      : "Cada cita conserva su hora con un estilista libre que haga el servicio. El cliente recibe un correo y puede cancelar hasta la hora de la cita; si pagó con tarjeta, con reembolso completo."}
+                  </p>
+                </div>
+              ) : null}
             </li>
           ))}
           {ausencias.length === 0 ? <li className="text-xs text-zinc-500">{en ? "No upcoming time off." : "Sin ausencias próximas."}</li> : null}
@@ -302,6 +374,12 @@ export default function StylistAgendaPanel({
                   });
                   setAusencias((xs) => [...xs, d.absence].sort((x, y) => x.starts_at.localeCompare(y.starts_at)));
                   setNueva({ startsAt: "", endsAt: "", reason: "" });
+                  const n = d.absence.affectedAppointments?.length ?? 0;
+                  return n > 0
+                    ? en
+                      ? `Time off added. It has ${n} ${n === 1 ? "appointment" : "appointments"}: review ${n === 1 ? "it" : "them"} below.`
+                      : `Ausencia agregada. Tiene ${n} ${n === 1 ? "cita" : "citas"}: ${n === 1 ? "revísala" : "revísalas"} abajo.`
+                    : null;
                 },
                 en ? "Time off added." : "Ausencia agregada.",
               )
