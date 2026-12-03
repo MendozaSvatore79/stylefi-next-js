@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   avisoAntesDeCancelar,
   avisoTrasCancelar,
+  despuesDeReservar,
   etiquetaDelPago,
   formaDePagoAEnviar,
   reembolsoAlCancelar,
@@ -134,5 +135,23 @@ describe("regresoDeStripe", () => {
     expect(regresoDeStripe("cancelado")).toBe("cancelado");
     expect(regresoDeStripe("otro")).toBeNull();
     expect(regresoDeStripe(null)).toBeNull();
+  });
+});
+
+describe("despuesDeReservar", () => {
+  it("con tarjeta y enlace de Stripe: a pagar", () => {
+    expect(despuesDeReservar("card", { checkoutUrl: "https://checkout.stripe.com/c/pay/cs_1" })).toEqual({
+      tipo: "ir-a-pagar",
+      url: "https://checkout.stripe.com/c/pay/cs_1",
+    });
+  });
+  it("con tarjeta y sin enlace válido: no se navega", () => {
+    expect(despuesDeReservar("card", {})).toEqual({ tipo: "pago-sin-enlace" });
+    expect(despuesDeReservar("card", { checkoutUrl: "https://evil.example" })).toEqual({ tipo: "pago-sin-enlace" });
+  });
+  it("en efectivo: la cita ya quedó, aunque venga un enlace", () => {
+    expect(despuesDeReservar("cash", { checkoutUrl: "https://checkout.stripe.com/c/pay/cs_1" })).toEqual({
+      tipo: "reservada",
+    });
   });
 });

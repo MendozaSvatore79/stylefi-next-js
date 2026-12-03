@@ -145,3 +145,16 @@ export function avisoTrasCancelar(
 export function regresoDeStripe(pago: string | null): "listo" | "cancelado" | null {
   return pago === "listo" || pago === "cancelado" ? pago : null;
 }
+
+/**
+ * Qué hacer con la respuesta de reservar: si trae enlace de pago válido, ir a Stripe; si se pidió tarjeta y no hay
+ * enlace válido, el apartado quedó en Mis citas para «Completar pago»; si no, la cita ya quedó (efectivo).
+ */
+export function despuesDeReservar(
+  forma: FormaDePago,
+  respuesta: { checkoutUrl?: unknown },
+): { tipo: "ir-a-pagar"; url: string } | { tipo: "pago-sin-enlace" } | { tipo: "reservada" } {
+  if (forma !== "card") return { tipo: "reservada" };
+  const url = urlDePagoSegura(respuesta.checkoutUrl);
+  return url ? { tipo: "ir-a-pagar", url } : { tipo: "pago-sin-enlace" };
+}

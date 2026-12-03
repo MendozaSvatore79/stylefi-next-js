@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { useSearchParams } from "next/navigation";
-import { Calendar, CalendarClock, MapPin, Trash2 } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Calendar, CalendarClock, CreditCard, MapPin, Trash2 } from "lucide-react";
 
 import {
   AlertDialog,
@@ -15,11 +15,23 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import Campo from "@/components/campo";
+import FormaDePagoCita from "@/components/forma-de-pago";
 import { EmptyState, PageHeader, SkeletonBlock } from "@/components/ui/estado-interfaz";
 import TimeSlotPicker from "@/components/time-slot-picker";
 import { useToast } from "@/components/toast";
 import { colorEstado, esDelHistorial, etiquetaEstado, fechaHoraCita, fechaLocal, puedeModificarCliente } from "@stylefi/shared";
 import { api } from "@/lib/api";
+import {
+  avisoAntesDeCancelar,
+  avisoTrasCancelar,
+  despuesDeReservar,
+  etiquetaDelPago,
+  formaDePagoAEnviar,
+  regresoDeStripe,
+  tarjetaDisponible,
+  urlDePagoSegura,
+  type FormaDePago,
+} from "@/lib/cobro-de-cita";
 import { useLanguage } from "@/lib/language-context";
 import { esReservable } from "@/lib/salon-reservable";
 import {
@@ -38,6 +50,7 @@ type Business = {
   last_name: string | null;
   salon_name: string | null;
   reservable?: boolean;
+  acepta_tarjeta?: boolean;
 };
 
 type Appointment = {
@@ -58,6 +71,10 @@ type Appointment = {
   stylist_id: string | null;
   stylist_first_name: string | null;
   stylist_last_name: string | null;
+  payment_status?: string | null;
+  payment_expires_at?: string | null;
+  refund_deadline?: string | null;
+  refunded_amount?: string | null;
 };
 
 type Service = {
@@ -90,7 +107,9 @@ export default function ClienteCitasPage() {
   const { showToast } = useToast();
   const { t, language } = useLanguage();
   const en = language === "en";
+  const LANG = en ? "en" : "es";
   const searchParams = useSearchParams();
+  const router = useRouter();
 
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -108,6 +127,9 @@ export default function ClienteCitasPage() {
   const [deletingAppointmentId, setDeletingAppointmentId] = useState<string | null>(null);
   const [isClearingPastHistory, setIsClearingPastHistory] = useState(false);
   const [confirmAction, setConfirmAction] = useState<AccionConfirmacion | null>(null);
+  // Efectivo por omisión (decisión del 2026-12-02); la tarjeta se elige a propósito
+  const [formaDePago, setFormaDePago] = useState<FormaDePago>("cash");
+  const [pagandoId, setPagandoId] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     businessUserId: "",
@@ -195,6 +217,32 @@ export default function ClienteCitasPage() {
     setNegocioAplicado(negocioDeUrl);
     setForm((prevForm) => ({ ...prevForm, businessUserId: negocioDeUrl }));
   }
+
+  // Al volver de Stripe (?pago=listo|cancelado): se avisa una vez y se limpia la URL. El pago lo confirma el webhook,
+  // así que si se pagó se vuelve a cargar la lista unos segundos después.
+  const regreso = regresoDeStripe(searchParams.get("pago"));
+  const regresoAtendidoRef = useRef(false);
+  useEffect(() => {
+    if (!regreso || regresoAtendidoRef.current) return;
+    regresoAtendidoRef.current = true;
+    if (regreso === "listo") {
+      showToast({
+        type: "success",
+        title: en ? "Payment received" : "Recibimos tu pago",
+        message: en ? "Your appointment will be confirmed in a few seconds." : "Tu cita se confirma en unos segundos.",
+      });
+      for (const ms of [3_000, 8_000]) window.setTimeout(() => void loadData(), ms);
+    } else {
+      showToast({
+        type: "info",
+        title: en ? "Payment not completed" : "No se completó el pago",
+        message: en
+          ? "Your time slot stays held for a few minutes. You can complete the payment or cancel it from the appointment."
+          : "Tu horario sigue apartado unos minutos. Desde la cita puedes completar el pago o cancelarla.",
+      });
+    }
+    router.replace("/dashboard/cliente/citas", { scroll: false });
+  }, [en, loadData, regreso, router, showToast]);
 
   useEffect(() => {
     const businessId = form.businessUserId;
@@ -307,6 +355,32 @@ export default function ClienteCitasPage() {
     }
   };
 
+  /** «Completar pago» de un apartado: el backend da el enlace de la sesión abierta, o el motivo si ya no se puede. */
+  const completarPago = async (appointmentId: string) => {
+    setPagandoId(appointmentId);
+    try {
+      const response = await api("/api/client/appointments/pago", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ appointmentId }),
+      });
+      const payload = (await response.json()) as { error?: string; checkoutUrl?: unknown };
+      if (!response.ok) throw new Error(payload.error ?? (en ? "Could not open the payment." : "No pudimos abrir el pago."));
+      const url = urlDePagoSegura(payload.checkoutUrl);
+      if (!url) throw new Error(en ? "Could not open the payment." : "No pudimos abrir el pago.");
+      // Solo se navega a Stripe Checkout; el botón sigue deshabilitado hasta salir de la página
+      window.location.assign(url);
+    } catch (error) {
+      showToast({
+        type: "error",
+        title: en ? "Could not complete the payment" : "No se pudo completar el pago",
+        message: error instanceof Error ? error.message : copy.tryAgain,
+      });
+      setPagandoId(null);
+      await loadData();
+    }
+  };
+
   const handleDeleteAppointment = (appointmentId: string) => {
     setConfirmAction({ tipo: "borrar", appointmentId });
   };
@@ -349,23 +423,15 @@ export default function ClienteCitasPage() {
         body: JSON.stringify({ appointmentId, status: "cancelled" }),
       });
 
-      const payload = (await response.json()) as { error?: string; refund?: number };
+      const payload = (await response.json()) as { error?: string; refund?: number; refundStatus?: string };
       if (!response.ok) {
         throw new Error(payload.error ?? (en ? "Could not cancel appointment." : "No se pudo cancelar la cita."));
       }
 
-      const reembolso = Number(payload.refund ?? 0);
       showToast({
         type: "success",
         title: en ? "Appointment cancelled" : "Cita cancelada",
-        message:
-          reembolso > 0
-            ? en
-              ? `Returned $${reembolso.toFixed(2)} MXN to your wallet.`
-              : `Te devolvimos $${reembolso.toFixed(2)} MXN a tu monedero.`
-            : en
-              ? "The appointment was marked as cancelled."
-              : "La cita se marcó como cancelada.",
+        message: avisoTrasCancelar(payload, LANG),
       });
 
       if (editingAppointmentId === appointmentId) closeReschedule();
@@ -431,16 +497,39 @@ export default function ClienteCitasPage() {
           branchId: sucursalDelServicio(services, form.serviceId),
           stylistId: form.stylistId,
           scheduledAt: form.scheduledAt,
-          // Las citas nuevas solo se pagan en el salón (decisión del 2026-12-01)
-          paymentProvider: "cash",
+          // Efectivo, o tarjeta si el salón la acepta y el cliente la eligió (decisión del 2026-12-02)
+          paymentProvider: formaAEnviar,
           notes: form.notes,
         }),
       });
 
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json()) as { error?: string; checkoutUrl?: unknown };
       if (!response.ok) throw new Error(payload.error ?? copy.scheduleErrorMsg);
 
-      showToast({ type: "success", title: copy.scheduled, message: copy.scheduledMsg });
+      const siguiente = despuesDeReservar(formaAEnviar, payload);
+      if (siguiente.tipo === "ir-a-pagar") {
+        showToast({
+          type: "info",
+          title: en ? "Taking you to pay" : "Te llevamos a pagar",
+          message: en
+            ? "Your time slot is held for 30 minutes while you pay on Stripe."
+            : "Tu horario queda apartado 30 minutos mientras pagas en Stripe.",
+        });
+        // Solo se navega a Stripe Checkout (urlDePagoSegura); el botón sigue deshabilitado hasta salir de la página
+        window.location.assign(siguiente.url);
+        return;
+      }
+      if (siguiente.tipo === "pago-sin-enlace") {
+        showToast({
+          type: "error",
+          title: en ? "We couldn't open the payment" : "No pudimos abrir el pago",
+          message: en
+            ? "Your time slot is held. You can complete the payment or cancel it from the appointment."
+            : "Tu horario quedó apartado. Desde la cita puedes completar el pago o cancelarlo.",
+        });
+      } else {
+        showToast({ type: "success", title: copy.scheduled, message: copy.scheduledMsg });
+      }
       setForm({
         businessUserId: "",
         serviceName: "",
@@ -463,6 +552,12 @@ export default function ClienteCitasPage() {
   };
 
   const hasHistory = appointments.some((item) => esDelHistorial(item));
+  const negocioElegido = businesses.find((b) => b.id === form.businessUserId);
+  const aceptaTarjeta = negocioElegido?.acepta_tarjeta === true;
+  const conTarjeta = tarjetaDisponible(aceptaTarjeta, form.serviceId ? form.totalAmount : null);
+  const formaAEnviar = formaDePagoAEnviar(formaDePago, conTarjeta);
+  const citaPorCancelar =
+    confirmAction?.tipo === "cancelar" ? appointments.find((a) => a.id === confirmAction.appointmentId) : undefined;
 
   return (
     <section className="space-y-6">
@@ -595,15 +690,14 @@ export default function ClienteCitasPage() {
               </select>
             </Campo>
 
-            <div>
-              <p className="mb-1.5 block text-xs font-medium text-zinc-600">{t("appointments.payment")}</p>
-              <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm font-medium text-zinc-900">
-                {t("appointments.cashLocal")}
-              </p>
-              <p className="mt-1.5 text-xs text-zinc-500">
-                {en ? "You pay directly at the salon when your appointment ends." : "Pagarás directamente en el salón al finalizar tu cita."}
-              </p>
-            </div>
+            <FormaDePagoCita
+              aceptaTarjeta={aceptaTarjeta}
+              disponible={conTarjeta}
+              hayServicio={form.serviceId !== ""}
+              elegida={formaDePago}
+              onCambiar={setFormaDePago}
+              language={LANG}
+            />
 
             <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2.5 text-sm text-zinc-700" aria-live="polite">
               {!form.serviceId ? (
@@ -637,7 +731,17 @@ export default function ClienteCitasPage() {
               disabled={isSubmitting}
               className="inline-flex h-10 items-center justify-center rounded-lg bg-zinc-900 px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-zinc-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isSubmitting ? (en ? "Saving..." : "Guardando...") : en ? "Schedule appointment" : "Agendar cita"}
+              {isSubmitting
+                ? en
+                  ? "Saving..."
+                  : "Guardando..."
+                : formaAEnviar === "card"
+                  ? en
+                    ? "Continue to payment"
+                    : "Continuar al pago"
+                  : en
+                    ? "Schedule appointment"
+                    : "Agendar cita"}
             </button>
           </form>
         </article>
@@ -722,6 +826,12 @@ export default function ClienteCitasPage() {
                     </span>
                   </div>
 
+                  {etiquetaDelPago(appointment, LANG) ? (
+                    <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-zinc-700">
+                      <CreditCard className="size-3.5 text-zinc-400" strokeWidth={1.5} aria-hidden="true" />
+                      {etiquetaDelPago(appointment, LANG)}
+                    </p>
+                  ) : null}
                   {appointment.notes ? (
                     <p className="mt-2 text-xs text-zinc-500">
                       {en ? "Notes:" : "Notas:"} {appointment.notes}
@@ -737,8 +847,26 @@ export default function ClienteCitasPage() {
                   ) : null}
 
                   <div className="mt-3 flex flex-wrap gap-2">
+                    {appointment.payment_status === "por-pagar" && appointment.status === "pending" ? (
+                      <button
+                        type="button"
+                        onClick={() => void completarPago(appointment.id)}
+                        disabled={pagandoId === appointment.id || cancellingAppointmentId === appointment.id}
+                        className="inline-flex h-8 items-center justify-center rounded-lg bg-zinc-900 px-3 text-xs font-medium text-white transition-colors duration-150 hover:bg-zinc-800 disabled:opacity-50"
+                      >
+                        {pagandoId === appointment.id
+                          ? en
+                            ? "Opening payment..."
+                            : "Abriendo el pago..."
+                          : en
+                            ? "Complete payment"
+                            : "Completar pago"}
+                      </button>
+                    ) : null}
                     {puedeModificarCliente(appointment) === "permitido" ? (
                       <>
+                        {/* Un apartado sin pagar no se reagenda: primero se paga o se cancela (igual que el backend) */}
+                        {appointment.payment_status !== "por-pagar" ? (
                         <button
                           type="button"
                           onClick={() => openReschedule(appointment)}
@@ -747,6 +875,7 @@ export default function ClienteCitasPage() {
                         >
                           {en ? "Reschedule" : "Reagendar"}
                         </button>
+                        ) : null}
 
                         <button
                           type="button"
@@ -880,9 +1009,11 @@ export default function ClienteCitasPage() {
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirmAction?.tipo === "cancelar"
-                ? en
-                  ? "Your reservation will be cancelled."
-                  : "Tu reserva pasará a estado cancelado."
+                ? citaPorCancelar
+                  ? avisoAntesDeCancelar(citaPorCancelar, LANG)
+                  : en
+                    ? "Your reservation will be cancelled."
+                    : "Tu reserva pasará a estado cancelado."
                 : confirmAction?.tipo === "borrar"
                   ? copy.deleteConfirm
                   : copy.clearPastConfirm}

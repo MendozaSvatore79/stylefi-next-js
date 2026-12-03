@@ -1,0 +1,72 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+/**
+ * Cobro con tarjeta al reservar (decisiones del 2026-12-01 y 2026-12-02), leyendo el fuente de las pantallas: el
+ * efectivo es la opción por omisión, la tarjeta solo se ofrece si el salón la acepta y solo se navega a Stripe.
+ */
+const leer = (archivo: string) => readFileSync(path.resolve(import.meta.dirname, "..", archivo), "utf8");
+
+const PANTALLAS_QUE_RESERVAN = {
+  "modal del salón": "components/salon-modal.tsx",
+  "Mis citas del cliente": "app/(con-sesion)/dashboard/cliente/citas/page.tsx",
+};
+
+describe.each(Object.entries(PANTALLAS_QUE_RESERVAN))("%s", (_nombre, ruta) => {
+  const fuente = leer(ruta);
+
+  it("empieza con efectivo y ofrece tarjeta solo si el salón la acepta", () => {
+    expect(fuente).toContain('useState<FormaDePago>("cash")');
+    expect(fuente).toMatch(/aceptaTarjeta = \w+\?\.acepta_tarjeta === true/);
+    expect(fuente).toContain("<FormaDePagoCita");
+  });
+
+  it("solo navega al enlace que pasó por urlDePagoSegura", () => {
+    expect(fuente).toContain("despuesDeReservar(formaAEnviar, payload)");
+    expect(fuente.match(/window\.location\.assign\(([^)]*)\)/g)?.every((l) => /siguiente\.url|\(url\)/.test(l))).toBe(true);
+    expect(fuente).not.toMatch(/router\.(push|replace)\([^)]*checkoutUrl/);
+  });
+});
+
+describe("Mis citas", () => {
+  const fuente = leer("app/(con-sesion)/dashboard/cliente/citas/page.tsx");
+
+  it("«Completar pago» pide el enlace al backend y solo usa uno de Stripe", () => {
+    expect(fuente).toContain('api("/api/client/appointments/pago"');
+    expect(fuente).toContain("urlDePagoSegura(payload.checkoutUrl)");
+  });
+
+  it("un apartado sin pagar no ofrece reagendar", () => {
+    expect(fuente).toContain('appointment.payment_status !== "por-pagar" ? (');
+  });
+
+  it("explica el reembolso antes y después de cancelar, sin hablar del monedero", () => {
+    expect(fuente).toContain("avisoAntesDeCancelar(citaPorCancelar, LANG)");
+    expect(fuente).toContain("avisoTrasCancelar(payload, LANG)");
+    expect(fuente).not.toMatch(/monedero|wallet/i);
+  });
+
+  it("al volver de Stripe avisa una vez y limpia la URL", () => {
+    expect(fuente).toContain('regresoDeStripe(searchParams.get("pago"))');
+    expect(fuente).toContain('router.replace("/dashboard/cliente/citas", { scroll: false })');
+  });
+
+  it("muestra el estado del pago de cada cita", () => {
+    expect(fuente).toContain("etiquetaDelPago(appointment, LANG)");
+  });
+});
+
+describe("selector de forma de pago", () => {
+  const fuente = leer("components/forma-de-pago.tsx");
+
+  it("marca lo que de verdad se manda: si la tarjeta deja de estar disponible, queda el efectivo", () => {
+    expect(fuente).toContain("const marcada = formaDePagoAEnviar(elegida, disponible) === valor;");
+    expect(fuente).toContain("disabled={!activa}");
+  });
+
+  it("sin tarjeta en el salón muestra solo el pago en el salón", () => {
+    expect(fuente).toMatch(/if \(!aceptaTarjeta\) \{\s+return \(/);
+  });
+});
