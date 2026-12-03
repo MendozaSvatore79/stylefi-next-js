@@ -1,0 +1,160 @@
+/**
+ * Cobro de citas con tarjeta al reservar (decisiones del 2026-12-01 y 2026-12-02): Stripe Checkout en la cuenta del
+ * salón, solo si el salón la tiene activa; el efectivo siempre está y es la opción por omisión. El backend decide y
+ * vuelve a revisar todo; aquí solo se explica al cliente lo que va a pasar.
+ */
+import { fechaHoraCita } from "@stylefi/shared";
+
+export type FormaDePago = "cash" | "card";
+export type EstadoDelPago = "por-pagar" | "vencida" | "pagada" | "reembolso-pendiente" | "reembolsada";
+type Idioma = "es" | "en";
+
+/** Mínimo de Stripe en pesos; el backend aplica el mismo. */
+export const MONTO_MINIMO_TARJETA = 10;
+/** Horas antes de la cita hasta las que el cliente que cancela recibe su dinero de vuelta. */
+export const REEMBOLSO_CLIENTE_HORAS = 24;
+
+/** Si se ofrece pagar con tarjeta: el salón la acepta y el servicio llega al mínimo de Stripe. */
+export function tarjetaDisponible(aceptaTarjeta: boolean | undefined, precio: number | string | null | undefined) {
+  return aceptaTarjeta === true && Number(precio) >= MONTO_MINIMO_TARJETA;
+}
+
+/** La forma de pago que se manda: la tarjeta solo si se eligió y sigue disponible; si no, efectivo. */
+export function formaDePagoAEnviar(elegida: FormaDePago, disponible: boolean): FormaDePago {
+  return elegida === "card" && disponible ? "card" : "cash";
+}
+
+/**
+ * La URL a la que se manda al cliente para pagar, solo si es de Stripe Checkout (https://checkout.stripe.com).
+ * Cualquier otra cosa se descarta: nunca se navega a una URL que no se reconoce.
+ */
+export function urlDePagoSegura(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && u.hostname === "checkout.stripe.com" ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+type CitaConPago = {
+  status: string;
+  scheduled_at: string;
+  total_amount: string | number;
+  payment_status?: string | null;
+  payment_expires_at?: string | null;
+  refund_deadline?: string | null;
+  refunded_amount?: string | number | null;
+};
+
+const pesos = (monto: string | number | null | undefined) => `$${Number(monto ?? 0).toFixed(2)} MXN`;
+
+/** Etiqueta del pago con tarjeta de una cita; null si se paga en el salón. */
+export function etiquetaDelPago(cita: CitaConPago, idioma: Idioma): string | null {
+  const en = idioma === "en";
+  switch (cita.payment_status) {
+    case "por-pagar":
+      return cita.payment_expires_at
+        ? en
+          ? `Payment pending · held until ${fechaHoraCita(cita.payment_expires_at, idioma)}`
+          : `Pago pendiente · apartada hasta ${fechaHoraCita(cita.payment_expires_at, idioma)}`
+        : en
+          ? "Payment pending"
+          : "Pago pendiente";
+    case "vencida":
+      return en ? "Payment not completed" : "Pago no completado";
+    case "pagada":
+      return en ? "Paid by card" : "Pagada con tarjeta";
+    case "reembolso-pendiente":
+      return en ? "Refund in progress" : "Reembolso en proceso";
+    case "reembolsada":
+      return en ? `Refunded ${pesos(cita.refunded_amount)}` : `Reembolsada ${pesos(cita.refunded_amount)}`;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Qué pasa con el dinero si el cliente cancela ahora (la misma regla que el backend):
+ * - "apartado": aún no paga; se libera el horario y no hay cobro;
+ * - "total": pagó y faltan 24 horas o más, dentro del plazo fijado al pagar;
+ * - "sin-reembolso": pagó y ya pasó el plazo;
+ * - null: se paga en el salón.
+ */
+export function reembolsoAlCancelar(
+  cita: CitaConPago,
+  ahora: Date = new Date(),
+): "apartado" | "total" | "sin-reembolso" | null {
+  if (cita.payment_status === "por-pagar") return "apartado";
+  if (cita.payment_status !== "pagada") return null;
+  const enPlazo =
+    !!cita.refund_deadline &&
+    ahora.getTime() <= new Date(cita.refund_deadline).getTime() &&
+    new Date(cita.scheduled_at).getTime() >= ahora.getTime() + REEMBOLSO_CLIENTE_HORAS * 3600_000;
+  return enPlazo ? "total" : "sin-reembolso";
+}
+
+/** Texto del diálogo de cancelar según lo que pasa con el dinero. */
+export function avisoAntesDeCancelar(cita: CitaConPago, idioma: Idioma, ahora: Date = new Date()): string {
+  const en = idioma === "en";
+  switch (reembolsoAlCancelar(cita, ahora)) {
+    case "apartado":
+      return en
+        ? "You haven't paid yet. The time slot will be released and nothing will be charged."
+        : "Aún no pagas. El horario se libera y no se te cobra nada.";
+    case "total":
+      return en
+        ? `You'll get a full refund of ${pesos(cita.total_amount)} to your card.`
+        : `Te devolvemos ${pesos(cita.total_amount)} completos a tu tarjeta.`;
+    case "sin-reembolso":
+      return en
+        ? "Less than 24 hours remain, so this payment is not refunded."
+        : "Faltan menos de 24 horas, así que este pago no se reembolsa.";
+    default:
+      return en ? "Your reservation will be cancelled." : "Tu reserva pasará a estado cancelado.";
+  }
+}
+
+/** Mensaje después de cancelar, con lo que respondió el backend. */
+export function avisoTrasCancelar(
+  respuesta: { refund?: number | string; refundStatus?: string },
+  idioma: Idioma,
+): string {
+  const en = idioma === "en";
+  const monto = pesos(respuesta.refund);
+  switch (respuesta.refundStatus) {
+    case "reembolsada":
+      return en
+        ? `We refunded ${monto} to your card. It may take 5 to 10 business days to show.`
+        : `Te devolvimos ${monto} a tu tarjeta. Puede tardar de 5 a 10 días hábiles en verse.`;
+    case "reembolso-pendiente":
+      return en
+        ? `Your refund of ${monto} is being processed and will reach your card in the next few days.`
+        : `Tu reembolso de ${monto} está en proceso y llegará a tu tarjeta en los próximos días.`;
+    case "sin-reembolso":
+      return en
+        ? "The appointment was cancelled without a refund (less than 24 hours remained)."
+        : "La cita se canceló sin reembolso (faltaban menos de 24 horas).";
+    default:
+      return en ? "The appointment was marked as cancelled." : "La cita se marcó como cancelada.";
+  }
+}
+
+/** Al volver de Stripe: "listo" si pagó, "cancelado" si salió sin pagar; null si no viene de Stripe. */
+export function regresoDeStripe(pago: string | null): "listo" | "cancelado" | null {
+  return pago === "listo" || pago === "cancelado" ? pago : null;
+}
+
+/**
+ * Qué hacer con la respuesta de reservar: si trae enlace de pago válido, ir a Stripe; si se pidió tarjeta y no hay
+ * enlace válido, el apartado quedó en Mis citas para «Completar pago»; si no, la cita ya quedó (efectivo).
+ */
+export function despuesDeReservar(
+  forma: FormaDePago,
+  respuesta: { checkoutUrl?: unknown },
+): { tipo: "ir-a-pagar"; url: string } | { tipo: "pago-sin-enlace" } | { tipo: "reservada" } {
+  if (forma !== "card") return { tipo: "reservada" };
+  const url = urlDePagoSegura(respuesta.checkoutUrl);
+  return url ? { tipo: "ir-a-pagar", url } : { tipo: "pago-sin-enlace" };
+}

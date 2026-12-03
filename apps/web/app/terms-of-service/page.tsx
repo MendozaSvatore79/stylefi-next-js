@@ -52,13 +52,19 @@ export default function TermsOfServicePage() {
           content: (
             <>
               <p>
-                Solo se muestran horarios libres. Al reservar, la cita queda confirmada de inmediato y recibes un correo de confirmación; también te enviamos un recordatorio un día antes.
+                Solo se muestran horarios libres. Si pagas en el establecimiento, la cita queda confirmada de inmediato. Si pagas con tarjeta, se confirma cuando recibimos tu pago. En ambos casos te enviamos un correo de confirmación y un recordatorio un día antes.
               </p>
               <p>
                 Puedes cancelar o cambiar tu cita desde «Mis citas» hasta 2 horas antes de la hora reservada. Después de ese plazo, comunícate directamente con el negocio. El negocio también puede cancelar una cita; en ese caso te avisamos por correo.
               </p>
               <p>
-                Las citas se pagan en el establecimiento. Si se cancela una cita que pagaste antes con tu monedero, te devolvemos el importe completo al monedero.
+                Puedes pagar tu cita en el establecimiento o, si el negocio lo ofrece, con tarjeta al reservar. El pago con tarjeta lo procesa Stripe y llega directo al negocio. Mientras pagas, apartamos tu horario 30 minutos; si no terminas el pago en ese tiempo, la reserva se cancela y el horario se libera.
+              </p>
+              <p>
+                Si pagaste con tarjeta y cancelas con 24 horas o más de anticipación, te devolvemos el importe completo a la misma tarjeta; con menos de 24 horas no hay reembolso. Ese plazo se fija al pagar: si tú reagendas la cita, no cambia; si la reagenda el negocio, se recorre al nuevo horario. Si el negocio cancela la cita, te devolvemos el importe completo. Un reembolso puede tardar de 5 a 10 días hábiles en verse en tu estado de cuenta.
+              </p>
+              <p>
+                Si se cancela una cita que pagaste antes con tu monedero, te devolvemos el importe completo al monedero.
               </p>
               <p>
                 Los horarios se muestran en la hora del centro de México (Ciudad de México).

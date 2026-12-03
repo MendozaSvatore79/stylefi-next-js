@@ -4,8 +4,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Decisión de producto (2026-12-01): solo se cobra con Stripe y en efectivo; el monedero se retira. Mientras llega el
- * cobro con Stripe Checkout, las citas nuevas se pagan en el salón. El backend también rechaza el saldo; aquí se revisa
+ * Decisión de producto (2026-12-01): solo se cobra con Stripe y en efectivo; el monedero se retira. Las citas nuevas
+ * se pagan en el salón o, si el salón la acepta, con tarjeta en Stripe Checkout (tests/cobro-al-reservar.test.ts). El backend también rechaza el saldo; aquí se revisa
  * que el front no lo ofrezca, no lo mande y no deje la pantalla de recargas a la vista.
  */
 const leer = (archivo: string) => readFileSync(path.resolve(import.meta.dirname, "..", archivo), "utf8");
@@ -18,9 +18,10 @@ const PANTALLAS_QUE_RESERVAN = {
 describe.each(Object.entries(PANTALLAS_QUE_RESERVAN))("%s", (_nombre, ruta) => {
   const fuente = leer(ruta);
 
-  it("manda siempre efectivo al reservar, escrito tal cual", () => {
+  it("manda efectivo o tarjeta, nunca el monedero (formaDePagoAEnviar)", () => {
     expect(fuente.match(/paymentProvider:/g)).toEqual(["paymentProvider:"]);
-    expect(fuente).toContain('paymentProvider: "cash",');
+    expect(fuente).toContain("paymentProvider: formaAEnviar,");
+    expect(fuente).toContain("formaDePagoAEnviar(formaDePago, conTarjeta)");
   });
 
   it("no ofrece ni consulta el saldo", () => {
@@ -53,7 +54,7 @@ describe("textos", () => {
 
   it("los términos solo hablan del monedero para citas pagadas antes con él", () => {
     const terminos = leer("app/terms-of-service/page.tsx");
-    expect(terminos).toContain("Las citas se pagan en el establecimiento.");
+    expect(terminos).toContain("Puedes pagar tu cita en el establecimiento o, si el negocio lo ofrece, con tarjeta al reservar.");
     expect(terminos).toContain("Si se cancela una cita que pagaste antes con tu monedero");
     expect(terminos).not.toContain("Si pagaste con tu monedero y la cita se cancela");
   });
