@@ -10,6 +10,7 @@ import {
   etiquetaEstado,
   fechaHoraCita,
   PLAZO_CLIENTE_MIN,
+  puedeCancelarCliente,
   puedeModificarCliente,
 } from "../src/estado-cita.js";
 
@@ -54,6 +55,35 @@ describe("puedeModificarCliente", () => {
 
   it.each(["cancelled", "completed", "no_show"])("%s: cerrada, aunque falte mucho", (status) => {
     expect(puedeModificarCliente({ status, scheduled_at: en(60 * 24) }, AHORA)).toBe("cerrada");
+  });
+});
+
+describe("puedeCancelarCliente", () => {
+  const AHORA = new Date("2026-11-14T16:00:00Z");
+  const en = (min: number) => new Date(AHORA.getTime() + min * 60_000).toISOString();
+  const cambiada = AHORA.toISOString();
+
+  it("sin cambio de estilista: la misma regla de 2 horas", () => {
+    expect(puedeCancelarCliente({ status: "confirmed", scheduled_at: en(121) }, AHORA)).toBe("permitido");
+    expect(puedeCancelarCliente({ status: "confirmed", scheduled_at: en(30), stylist_changed_at: null }, AHORA)).toBe(
+      "fuera-de-plazo",
+    );
+  });
+
+  it("si el negocio cambió el estilista: hasta la hora de la cita", () => {
+    expect(puedeCancelarCliente({ status: "confirmed", scheduled_at: en(1), stylist_changed_at: cambiada }, AHORA)).toBe(
+      "permitido",
+    );
+    expect(puedeCancelarCliente({ status: "pending", scheduled_at: en(0), stylist_changed_at: cambiada }, AHORA)).toBe(
+      "fuera-de-plazo",
+    );
+    expect(puedeCancelarCliente({ status: "cancelled", scheduled_at: en(60), stylist_changed_at: cambiada }, AHORA)).toBe(
+      "cerrada",
+    );
+  });
+
+  it("reagendar no cambia: sigue con 2 horas aunque haya cambio", () => {
+    expect(puedeModificarCliente({ status: "confirmed", scheduled_at: en(30) }, AHORA)).toBe("fuera-de-plazo");
   });
 });
 

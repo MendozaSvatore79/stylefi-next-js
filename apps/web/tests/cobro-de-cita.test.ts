@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   avisoAntesDeCancelar,
+  avisoDeCambioDeEstilista,
   avisoTrasCancelar,
   despuesDeReservar,
   etiquetaDelPago,
@@ -69,6 +70,12 @@ describe("etiquetaDelPago", () => {
     ).toMatch(/^Pago pendiente · apartada hasta /);
     expect(etiquetaDelPago({ ...base, payment_status: "pagada" }, "es")).toBe("Pagada con tarjeta");
     expect(etiquetaDelPago({ ...base, payment_status: "pagada" }, "en")).toBe("Paid by card");
+    expect(etiquetaDelPago({ ...base, status: "cancelled", payment_status: "pagada" }, "es")).toBe(
+      "Pagada con tarjeta · sin reembolso",
+    );
+    expect(etiquetaDelPago({ ...base, status: "cancelled", payment_status: "pagada" }, "en")).toBe(
+      "Paid by card · no refund",
+    );
     expect(etiquetaDelPago({ ...base, payment_status: "vencida" }, "es")).toBe("Pago no completado");
     expect(etiquetaDelPago({ ...base, payment_status: "reembolso-pendiente" }, "es")).toBe("Reembolso en proceso");
     expect(etiquetaDelPago({ ...base, payment_status: "reembolsada", refunded_amount: "250.00" }, "es")).toBe(
@@ -153,5 +160,31 @@ describe("despuesDeReservar", () => {
     expect(despuesDeReservar("cash", { checkoutUrl: "https://checkout.stripe.com/c/pay/cs_1" })).toEqual({
       tipo: "reservada",
     });
+  });
+});
+
+describe("cambio de estilista por ausencia", () => {
+  const cambiada = { stylist_changed_at: AHORA.toISOString() };
+  it("pagada con tarjeta: reembolso completo aunque falten menos de 24 h o haya vencido el plazo", () => {
+    expect(reembolsoAlCancelar({ ...pagada(3), ...cambiada }, AHORA)).toBe("total");
+    expect(reembolsoAlCancelar({ ...pagada(72, -1), ...cambiada }, AHORA)).toBe("total");
+    expect(avisoAntesDeCancelar({ ...pagada(3), ...cambiada }, "es", AHORA)).toBe(
+      "Te devolvemos $250.00 MXN completos a tu tarjeta.",
+    );
+  });
+  it("un apartado o una cita en efectivo no cambian", () => {
+    expect(reembolsoAlCancelar({ ...pagada(3), ...cambiada, payment_status: "por-pagar" }, AHORA)).toBe("apartado");
+    expect(reembolsoAlCancelar({ ...pagada(3), ...cambiada, payment_status: null }, AHORA)).toBeNull();
+  });
+  it("la nota dice hasta cuándo puede cancelar y si hay reembolso", () => {
+    expect(avisoDeCambioDeEstilista({ ...pagada(3), ...cambiada }, "es")).toBe(
+      "El salón cambió tu estilista. Si no te conviene, puedes cancelar hasta la hora de la cita con reembolso completo.",
+    );
+    expect(avisoDeCambioDeEstilista({ ...pagada(3), ...cambiada, payment_status: null }, "es")).toBe(
+      "El salón cambió tu estilista. Si no te conviene, puedes cancelar hasta la hora de la cita.",
+    );
+    expect(avisoDeCambioDeEstilista({ ...pagada(3), ...cambiada }, "en")).toMatch(/with a full refund\.$/);
+    expect(avisoDeCambioDeEstilista(pagada(3), "es")).toBeNull();
+    expect(avisoDeCambioDeEstilista({ ...pagada(3), ...cambiada, status: "cancelled" }, "es")).toBeNull();
   });
 });
