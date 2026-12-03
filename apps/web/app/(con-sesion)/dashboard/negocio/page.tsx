@@ -27,7 +27,6 @@ type Summary = {
   branches: number;
   approvedBranches: number;
   citasPorCerrar?: number;
-  hasRfc?: boolean;
   rfc?: string | null;
 };
 
@@ -164,32 +163,6 @@ export default function NegocioDashboardPage() {
         </div>
       ) : null}
 
-      {cargado && summary.hasRfc === false ? (
-        <div role="status" data-aviso-rfc className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-900">
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" strokeWidth={1.5} aria-hidden="true" />
-            <div className="min-w-0 flex-1">
-              <p className="font-medium text-amber-950">
-                {en
-                  ? "Online payments and bank withdrawals disabled (missing RFC)"
-                  : "Pagos en línea y retiros bancarios deshabilitados (sin RFC)"}
-              </p>
-              <p className="mt-1 text-xs leading-5 text-amber-900">
-                {en
-                  ? "For SAT tax compliance, until you register your valid RFC in Settings, clients can only pay in cash at the branch and SPEI withdrawals remain locked."
-                  : "Por cumplimiento fiscal ante el SAT, mientras no registres tu RFC en Configuración tus clientes solo podrán pagar en efectivo en sucursal y no podrás solicitar retiros SPEI."}
-              </p>
-              <Link
-                href="/dashboard/negocio/configuracion"
-                className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-amber-950 underline underline-offset-4"
-              >
-                {en ? "Register my RFC in Settings" : "Registrar mi RFC en Configuración"}
-                <ArrowRight className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
-        </div>
-      ) : null}
 
       {cargado && summary.approvedBranches === 0 ? (
         <div role="status" data-aviso-visibilidad className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-900">
@@ -253,10 +226,10 @@ export default function NegocioDashboardPage() {
             <p className="mt-2 text-xs leading-5 text-zinc-300">{t("dashboard.business.revenue")}</p>
           </div>
           <Link
-            href="/dashboard/negocio/configuracion"
+            href="/dashboard/negocio/configuracion?seccion=cobros"
             className="mt-6 inline-flex h-9 w-fit items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-3.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-white/15"
           >
-            {en ? "Review payouts & RFC" : "Revisar retiros y RFC"}
+            {en ? "Payments and billing" : "Cobros y facturación"}
             <ArrowRight className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
           </Link>
         </article>
