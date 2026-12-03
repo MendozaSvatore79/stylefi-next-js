@@ -67,6 +67,8 @@ export function etiquetaDelPago(cita: CitaConPago, idioma: Idioma): string | nul
     case "vencida":
       return en ? "Payment not completed" : "Pago no completado";
     case "pagada":
+      // Cancelada y todavía «pagada»: se canceló fuera del plazo y no hubo reembolso
+      if (cita.status === "cancelled") return en ? "Paid by card · no refund" : "Pagada con tarjeta · sin reembolso";
       return en ? "Paid by card" : "Pagada con tarjeta";
     case "reembolso-pendiente":
       return en ? "Refund in progress" : "Reembolso en proceso";

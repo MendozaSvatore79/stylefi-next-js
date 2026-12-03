@@ -70,6 +70,12 @@ describe("etiquetaDelPago", () => {
     ).toMatch(/^Pago pendiente · apartada hasta /);
     expect(etiquetaDelPago({ ...base, payment_status: "pagada" }, "es")).toBe("Pagada con tarjeta");
     expect(etiquetaDelPago({ ...base, payment_status: "pagada" }, "en")).toBe("Paid by card");
+    expect(etiquetaDelPago({ ...base, status: "cancelled", payment_status: "pagada" }, "es")).toBe(
+      "Pagada con tarjeta · sin reembolso",
+    );
+    expect(etiquetaDelPago({ ...base, status: "cancelled", payment_status: "pagada" }, "en")).toBe(
+      "Paid by card · no refund",
+    );
     expect(etiquetaDelPago({ ...base, payment_status: "vencida" }, "es")).toBe("Pago no completado");
     expect(etiquetaDelPago({ ...base, payment_status: "reembolso-pendiente" }, "es")).toBe("Reembolso en proceso");
     expect(etiquetaDelPago({ ...base, payment_status: "reembolsada", refunded_amount: "250.00" }, "es")).toBe(
