@@ -46,6 +46,8 @@ type CitaConPago = {
   payment_expires_at?: string | null;
   refund_deadline?: string | null;
   refunded_amount?: string | number | null;
+  /** El negocio le cambió el estilista por una ausencia: si cancela, reembolso completo. */
+  stylist_changed_at?: string | null;
 };
 
 const pesos = (monto: string | number | null | undefined) => `$${Number(monto ?? 0).toFixed(2)} MXN`;
@@ -78,7 +80,8 @@ export function etiquetaDelPago(cita: CitaConPago, idioma: Idioma): string | nul
 /**
  * Qué pasa con el dinero si el cliente cancela ahora (la misma regla que el backend):
  * - "apartado": aún no paga; se libera el horario y no hay cobro;
- * - "total": pagó y faltan 24 horas o más, dentro del plazo fijado al pagar;
+ * - "total": pagó y faltan 24 horas o más, dentro del plazo fijado al pagar, o el negocio le cambió el estilista
+ *   (decisión del 2026-12-02);
  * - "sin-reembolso": pagó y ya pasó el plazo;
  * - null: se paga en el salón.
  */
@@ -88,6 +91,7 @@ export function reembolsoAlCancelar(
 ): "apartado" | "total" | "sin-reembolso" | null {
   if (cita.payment_status === "por-pagar") return "apartado";
   if (cita.payment_status !== "pagada") return null;
+  if (cita.stylist_changed_at) return "total";
   const enPlazo =
     !!cita.refund_deadline &&
     ahora.getTime() <= new Date(cita.refund_deadline).getTime() &&
@@ -157,4 +161,17 @@ export function despuesDeReservar(
   if (forma !== "card") return { tipo: "reservada" };
   const url = urlDePagoSegura(respuesta.checkoutUrl);
   return url ? { tipo: "ir-a-pagar", url } : { tipo: "pago-sin-enlace" };
+}
+
+/**
+ * Nota de una cita activa que el negocio movió a otro estilista: puede cancelar hasta la hora de la cita y, si pagó con
+ * tarjeta, con reembolso completo. null si no hubo cambio.
+ */
+export function avisoDeCambioDeEstilista(cita: CitaConPago, idioma: Idioma): string | null {
+  if (!cita.stylist_changed_at || (cita.status !== "pending" && cita.status !== "confirmed")) return null;
+  const en = idioma === "en";
+  const conReembolso = cita.payment_status === "pagada";
+  return en
+    ? `The salon changed your stylist. If it doesn't suit you, you can cancel up to the appointment time${conReembolso ? " with a full refund" : ""}.`
+    : `El salón cambió tu estilista. Si no te conviene, puedes cancelar hasta la hora de la cita${conReembolso ? " con reembolso completo" : ""}.`;
 }

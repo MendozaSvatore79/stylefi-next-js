@@ -42,6 +42,11 @@ describe("Mis citas", () => {
     expect(fuente).toContain('appointment.payment_status !== "por-pagar" ? (');
   });
 
+  it("si el salón cambió el estilista, avisa hasta cuándo puede cancelar", () => {
+    expect(fuente).toContain("avisoDeCambioDeEstilista(appointment, LANG)");
+    expect(fuente).toContain('puedeModificarCliente(appointment) === "fuera-de-plazo" && !appointment.stylist_changed_at');
+  });
+
   it("explica el reembolso antes y después de cancelar, sin hablar del monedero", () => {
     expect(fuente).toContain("avisoAntesDeCancelar(citaPorCancelar, LANG)");
     expect(fuente).toContain("avisoTrasCancelar(payload, LANG)");

@@ -19,10 +19,19 @@ import FormaDePagoCita from "@/components/forma-de-pago";
 import { EmptyState, PageHeader, SkeletonBlock } from "@/components/ui/estado-interfaz";
 import TimeSlotPicker from "@/components/time-slot-picker";
 import { useToast } from "@/components/toast";
-import { colorEstado, esDelHistorial, etiquetaEstado, fechaHoraCita, fechaLocal, puedeModificarCliente } from "@stylefi/shared";
+import {
+  colorEstado,
+  esDelHistorial,
+  etiquetaEstado,
+  fechaHoraCita,
+  fechaLocal,
+  puedeCancelarCliente,
+  puedeModificarCliente,
+} from "@stylefi/shared";
 import { api } from "@/lib/api";
 import {
   avisoAntesDeCancelar,
+  avisoDeCambioDeEstilista,
   avisoTrasCancelar,
   despuesDeReservar,
   etiquetaDelPago,
@@ -75,6 +84,7 @@ type Appointment = {
   payment_expires_at?: string | null;
   refund_deadline?: string | null;
   refunded_amount?: string | null;
+  stylist_changed_at?: string | null;
 };
 
 type Service = {
@@ -838,7 +848,12 @@ export default function ClienteCitasPage() {
                     </p>
                   ) : null}
 
-                  {puedeModificarCliente(appointment) === "fuera-de-plazo" ? (
+                  {avisoDeCambioDeEstilista(appointment, LANG) ? (
+                    <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
+                      {avisoDeCambioDeEstilista(appointment, LANG)}
+                    </p>
+                  ) : null}
+                  {puedeModificarCliente(appointment) === "fuera-de-plazo" && !appointment.stylist_changed_at ? (
                     <p className="mt-2 text-xs text-zinc-500">
                       {en
                         ? "Less than 2 hours remaining: contact the salon directly to modify."
@@ -863,10 +878,11 @@ export default function ClienteCitasPage() {
                             : "Completar pago"}
                       </button>
                     ) : null}
-                    {puedeModificarCliente(appointment) === "permitido" ? (
+                    {puedeCancelarCliente(appointment) === "permitido" ? (
                       <>
-                        {/* Un apartado sin pagar no se reagenda: primero se paga o se cancela (igual que el backend) */}
-                        {appointment.payment_status !== "por-pagar" ? (
+                        {/* Reagendar: hasta 2 horas antes y nunca un apartado sin pagar (igual que el backend). Cancelar
+                            puede seguir abierto hasta la hora de la cita si el salón cambió el estilista */}
+                        {puedeModificarCliente(appointment) === "permitido" && appointment.payment_status !== "por-pagar" ? (
                         <button
                           type="button"
                           onClick={() => openReschedule(appointment)}
