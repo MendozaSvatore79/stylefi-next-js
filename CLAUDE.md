@@ -51,10 +51,30 @@ Reservas para salones de belleza. Este repo es el front. El API vive en el repo 
 - El idioma se guarda en el navegador (`lib/idioma-guardado.ts`). El servidor siempre usa el idioma por omisión.
 
 ## Pagos
-- Stripe está **apagado en producción** (decisión de producto). Se paga en el salón.
-- El backend avisa con `pagosEnLinea: false` en `GET /client/payment-methods`, y el front lo lee con
-  `pagosEnLineaDe()`. Con pagos apagados, no ofrecer recargas ni guardar tarjetas: mostrar `AVISO_PAGOS`.
-- No reactivar pagos ni cambiar cobros sin decisión explícita de producto.
+- Modelo (decisiones de producto del 2026-12-01 y 2026-12-02): **efectivo en el salón** y **tarjeta con Stripe**.
+  El monedero se retiró: no hay saldo, recargas ni tarjetas guardadas, ni retiros por CLABE.
+- La tarjeta es Stripe Checkout con **cargo directo en la cuenta Connect Express del salón**: el dinero llega al
+  salón, no a StyleFi. Comisión en el backend (`STYLEFI_COMISION_PORCENTAJE`, 0 al lanzar).
+- Dos interruptores del backend, **apagados en producción**. El front no los enciende, solo lee lo que responde:
+  - `STRIPE_CONNECT_ACTIVO`: el salón ve «Cobros con tarjeta» en Configuración → Facturación
+    (`components/cobros-con-tarjeta.tsx`, `GET /business/cobros-en-linea`);
+  - `COBRO_CON_TARJETA_ACTIVO`: el cliente puede pagar al reservar si el salón tiene su cuenta activa
+    (`acepta_tarjeta` en el catálogo).
+- Al reservar (`lib/cobro-de-cita.ts`, `components/forma-de-pago.tsx`):
+  - efectivo por omisión; tarjeta solo con `acepta_tarjeta` y servicios de $10 o más;
+  - solo se navega a `https://checkout.stripe.com` (`urlDePagoSegura`); nunca a otra URL que mande el API.
+- Reembolsos (la misma regla que el backend, `reembolsoAlCancelar`):
+  - si cancela el cliente con 24 horas o más (y dentro del plazo fijado al pagar), reembolso completo;
+  - con menos de 24 horas, sin reembolso;
+  - si cancela el negocio, o si le cambió el estilista por una ausencia, reembolso completo.
+- Mientras el cobro esté apagado, el inicio del cliente muestra `AVISO_PAGOS` (`lib/pagos-en-linea.ts`).
+- El RFC del negocio es **opcional** y no condiciona los cobros con tarjeta: Stripe lo pide en su alta.
+- No encender cobros ni cambiar estas reglas sin decisión explícita de producto.
+- Pendiente antes de encender el cobro (revisar con contador y abogado; venía del #75):
+  - retenciones de plataformas digitales (LIVA 18-J, LISR 113-A a 113-D) y CFDI de retenciones, ahora con el
+    cobro directo en la cuenta del salón;
+  - obligaciones informativas ante el SAT;
+  - validar el RFC contra el nombre del negocio, no solo su formato.
 
 ## Datos y API
 - En el navegador: `api(ruta, init)` de `lib/api.ts` (agrega la sesión y la URL del backend).
