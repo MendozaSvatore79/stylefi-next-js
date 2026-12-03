@@ -17,7 +17,7 @@ const textos = {
     cliente: "Cliente",
     clienteDesc: "Explora salones verificados, guarda favoritos y agenda citas.",
     negocio: "Negocio",
-    negocioDesc: "Administra sucursales, servicios, estilistas, agenda y retiros SPEI.",
+    negocioDesc: "Administra sucursales, servicios, estilistas y agenda.",
     correo: "Correo verificado",
     sinVerificar: "Tu correo aún no está verificado. Vuelve a entrar y verifica tu correo.",
     nombre: "Nombre(s)",
@@ -29,7 +29,7 @@ const textos = {
     rfcValidando: "Validando...",
     rfcValido: "RFC verificado ante el formato SAT.",
     rfcAviso:
-      "Aviso fiscal (SAT): si no registras tu RFC ahora, tus clientes solo podrán pagar en efectivo en sucursal y no podrás solicitar retiros SPEI hasta agregarlo en Configuración.",
+      "El RFC es opcional: puedes agregarlo después en Configuración. Los cobros con tarjeta no dependen de él.",
     zonaHoraria:
       "Por ahora Stylehub opera con la hora del centro de México (Ciudad de México): tus horarios y citas se muestran en esa zona.",
     telefono: "Teléfono",
@@ -45,7 +45,7 @@ const textos = {
     cliente: "Client",
     clienteDesc: "Browse verified salons, save favorites, and book appointments.",
     negocio: "Business",
-    negocioDesc: "Manage branches, services, stylists, schedule, and SPEI payouts.",
+    negocioDesc: "Manage branches, services, stylists, and schedule.",
     correo: "Verified email",
     sinVerificar: "Your email is not verified yet. Sign in again and verify your email.",
     nombre: "First name(s)",
@@ -57,7 +57,7 @@ const textos = {
     rfcValidando: "Validating...",
     rfcValido: "RFC format verified against SAT rules.",
     rfcAviso:
-      "Tax notice (SAT): without an RFC, clients can only pay in cash at your branch and SPEI payouts remain locked until you add it in Settings.",
+      "Your RFC is optional: you can add it later in Settings. Card payments don't depend on it.",
     zonaHoraria:
       "For now Stylehub uses central Mexico time (Mexico City): your hours and appointments are shown in that timezone.",
     telefono: "Phone",

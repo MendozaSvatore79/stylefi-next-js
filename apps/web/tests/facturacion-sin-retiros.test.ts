@@ -77,3 +77,21 @@ describe("Panel del negocio sin aviso de pagos bloqueados por RFC", () => {
     expect(panel).not.toMatch(/hasRfc|data-aviso-rfc|Stripe|CLABE|retir|withdraw/i);
   });
 });
+
+describe("Ningún texto promete retiros SPEI ni liquidaciones (decisión del 2026-11-25)", () => {
+  it.each([
+    "app/page.tsx",
+    "app/(con-sesion)/registro/completar/completar-registro.tsx",
+    "lib/language-context.tsx",
+    "app/(con-sesion)/dashboard/negocio/page.tsx",
+  ])("%s", (ruta) => {
+    const texto = readFileSync(path.resolve(import.meta.dirname, "..", ruta), "utf8");
+    expect(texto).not.toMatch(/SPEI|retiros|payouts|liquidaciones|withdraw/i);
+  });
+
+  it("el registro ya no dice que sin RFC solo se paga en efectivo", () => {
+    const registro = readFileSync(path.resolve(import.meta.dirname, "../app/(con-sesion)/registro/completar/completar-registro.tsx"), "utf8");
+    expect(registro).toContain("El RFC es opcional: puedes agregarlo después en Configuración. Los cobros con tarjeta no dependen de él.");
+    expect(registro).not.toMatch(/solo podrán pagar en efectivo|can only pay in cash/);
+  });
+});
