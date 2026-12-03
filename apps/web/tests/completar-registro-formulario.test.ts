@@ -61,4 +61,16 @@ describe("navegación al terminar el registro", () => {
     expect(fuente).not.toMatch(/router\.(replace|push|refresh)\(/);
     expect(fuente).not.toContain("useRouter");
   });
+
+  it("el RFC lee su ayuda, el resultado de validar y el aviso con aria-describedby (venía del #78)", () => {
+    const rfc = inputs.find((i) => i.includes('cambiar("rfc")')) ?? "";
+    const describe = rfc.match(/aria-describedby=\{\[([^\]]+)\]/)?.[1] ?? "";
+    for (const sufijo of ["rfc-opcional", "rfc-validado", "rfc-aviso"]) {
+      expect(describe, sufijo).toContain(`\${id}-${sufijo}`);
+      expect(fuente, `id ${sufijo}`).toContain(`id={\`\${id}-${sufijo}\`}`);
+    }
+    // El resultado de validar solo se menciona cuando existe
+    expect(describe).toContain("rfcValidado ? `${id}-rfc-validado` : null");
+    expect(fuente).toMatch(/id=\{`\$\{id\}-rfc-validado`\} role="status"/);
+  });
 });

@@ -245,10 +245,11 @@ export default function CompletarRegistro({
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <label htmlFor={`${id}-rfc`} className={etiqueta}>{t.rfc}</label>
-                      <span className="mb-1.5 text-[11px] text-zinc-400">{t.rfcOpcional}</span>
+                      <span id={`${id}-rfc-opcional`} className="mb-1.5 text-[11px] text-zinc-400">{t.rfcOpcional}</span>
                     </div>
                     <div className="flex gap-2">
-                      <input id={`${id}-rfc`} className={campo} placeholder="ABC210514XY9" value={datos.rfc} onChange={cambiar("rfc")} maxLength={13} />
+                      {/* La ayuda, el resultado de validar y el aviso se leen junto con el campo (lectores de pantalla) */}
+                      <input id={`${id}-rfc`} className={campo} placeholder="ABC210514XY9" value={datos.rfc} onChange={cambiar("rfc")} maxLength={13} aria-describedby={[`${id}-rfc-opcional`, rfcValidado ? `${id}-rfc-validado` : null, `${id}-rfc-aviso`].filter(Boolean).join(" ")} />
                       <button
                         type="button"
                         disabled={!datos.rfc.trim() || validandoRfc}
@@ -259,12 +260,12 @@ export default function CompletarRegistro({
                       </button>
                     </div>
                     {rfcValidado ? (
-                      <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                      <p id={`${id}-rfc-validado`} role="status" className="mt-2 flex items-center gap-1.5 text-xs font-medium text-emerald-700">
                         <CheckCircle2 className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
                         {rfcValidado}
                       </p>
                     ) : null}
-                    <p className="mt-2 rounded-lg border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-xs leading-5 text-amber-900">
+                    <p id={`${id}-rfc-aviso`} className="mt-2 rounded-lg border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-xs leading-5 text-amber-900">
                       {t.rfcAviso}
                     </p>
                   </div>
