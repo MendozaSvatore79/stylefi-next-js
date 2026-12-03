@@ -15,14 +15,15 @@ export function politicaDeContenido(urlBackend: string, origenSentry: string | n
   const evalDesarrollo = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
   return [
     "default-src 'self'",
-    // Next mete scripts en línea (sin nonce); Clerk y Stripe cargan los suyos
-    `script-src 'self' 'unsafe-inline'${evalDesarrollo} ${clerk} ${clerkProtect.script} https://js.stripe.com https://challenges.cloudflare.com`,
+    // Next mete scripts en línea (sin nonce); Clerk carga los suyos. Sin Stripe.js (2026-12-03): Checkout y el alta de
+    // Connect son páginas de Stripe a las que se navega, no scripts ni marcos dentro del sitio
+    `script-src 'self' 'unsafe-inline'${evalDesarrollo} ${clerk} ${clerkProtect.script} https://challenges.cloudflare.com`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://img.clerk.com " + backend,
     "font-src 'self' data:",
-    `connect-src 'self' ${backend} ${clerk} ${clerkProtect.conexion} https://api.stripe.com${sentry}`,
+    `connect-src 'self' ${backend} ${clerk} ${clerkProtect.conexion}${sentry}`,
     // www.google.com: el mapa de la sucursal en el modal del salón (iframe de Google Maps); sin esto salía bloqueado
-    "frame-src https://js.stripe.com https://hooks.stripe.com https://challenges.cloudflare.com https://www.google.com",
+    "frame-src https://challenges.cloudflare.com https://www.google.com",
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
@@ -38,8 +39,8 @@ export function cabecerasDeSeguridad(urlBackend: string, origenSentry: string | 
     { key: "Content-Security-Policy", value: politicaDeContenido(urlBackend, origenSentry) },
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-    // La ubicación la usa el buscador de salones; el pago, el formulario de Stripe
-    { key: "Permissions-Policy", value: 'camera=(), microphone=(), geolocation=(self), payment=(self "https://js.stripe.com")' },
+    // La ubicación la usa el buscador de salones; el pago se hace en la página de Stripe, no en el sitio
+    { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self), payment=()" },
   ];
 }
 
