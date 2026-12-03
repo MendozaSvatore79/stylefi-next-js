@@ -29,12 +29,13 @@ describe("cabecerasDeSeguridad", () => {
     expect(c["Content-Security-Policy-Report-Only"]).toBeUndefined();
   });
 
-  it("Permissions-Policy: sin cámara ni micrófono; ubicación y pago solo para el sitio (y Stripe)", () => {
+  it("Permissions-Policy: sin cámara, micrófono ni pago en el sitio; ubicación solo para el sitio", () => {
     const p = mapa()["Permissions-Policy"];
     expect(p).toContain("camera=()");
     expect(p).toContain("microphone=()");
     expect(p).toContain("geolocation=(self)");
-    expect(p).toContain('payment=(self "https://js.stripe.com")');
+    expect(p).toContain("payment=()");
+    expect(p).not.toContain("stripe");
   });
 });
 
@@ -55,13 +56,11 @@ describe("politicaDeContenido", () => {
     }
   });
 
-  it("permite hablar con el backend (solo su origen), Clerk y Stripe", () => {
+  it("permite hablar con el backend (solo su origen) y Clerk; nada de Stripe (Checkout y Connect son navegación)", () => {
     expect(directiva("connect-src")).toContain(BACKEND);
     expect(directiva("connect-src")).not.toContain(`${BACKEND}/`);
     expect(directiva("connect-src")).toContain("https://clerk.stylehub.synovasystems.com");
-    expect(directiva("connect-src")).toContain("https://api.stripe.com");
-    expect(directiva("script-src")).toContain("https://js.stripe.com");
-    expect(directiva("frame-src")).toContain("https://js.stripe.com");
+    expect(csp).not.toMatch(/stripe/i);
   });
 
   it("permite incrustar solo el mapa de Google (www.google.com), sin comodines", () => {
