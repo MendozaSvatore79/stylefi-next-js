@@ -40,7 +40,7 @@ describe("páginas públicas sin Clerk", () => {
   );
 
   it("el recorrido de imports sí encuentra Clerk desde el grupo con sesión (la prueba de arriba no pasa en falso)", () => {
-    const desdeGrupo = alcanzables("app/(con-sesion)/layout.tsx").map((f) => path.relative(RAIZ, f));
+    const desdeGrupo = alcanzables("app/(con-sesion)/layout.tsx").map((f) => path.relative(RAIZ, f).replace(/\\/g, "/"));
     expect(desdeGrupo).toEqual(expect.arrayContaining(["app/(con-sesion)/con-sesion.tsx", "lib/sesion-cliente.tsx", "components/oracle-support-widget.tsx"]));
     expect(leer("app/(con-sesion)/layout.tsx")).toContain('import { ClerkProvider } from "@clerk/nextjs";');
   });

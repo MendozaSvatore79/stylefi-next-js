@@ -22,10 +22,14 @@ describe("pantallas", () => {
 
   it("Mis citas solo muestra Reagendar y Cancelar cuando está permitido", () => {
     const fuente = leer("app/(con-sesion)/dashboard/cliente/citas/page.tsx");
-    const guardia = fuente.indexOf('puedeModificarCliente(appointment) === "permitido"');
-    expect(guardia).toBeGreaterThan(0);
+    // Cancelar: puedeCancelarCliente (hasta la hora de la cita si el salón cambió el estilista)
+    const guardiaCancelar = fuente.indexOf('puedeCancelarCliente(appointment) === "permitido"');
+    expect(guardiaCancelar).toBeGreaterThan(0);
+    expect(fuente.indexOf("handleCancelAppointment(appointment.id)")).toBeGreaterThan(guardiaCancelar);
+    // Reagendar: además, la regla de 2 horas
+    const guardia = fuente.indexOf('puedeModificarCliente(appointment) === "permitido" && appointment.payment_status !== "por-pagar"');
+    expect(guardia).toBeGreaterThan(guardiaCancelar);
     expect(fuente.indexOf("openReschedule(appointment)")).toBeGreaterThan(guardia);
-    expect(fuente.indexOf("handleCancelAppointment(appointment.id)")).toBeGreaterThan(guardia);
     expect(fuente).toContain("Faltan menos de 2 horas: para cambiarla, comunícate con el negocio.");
   });
 });

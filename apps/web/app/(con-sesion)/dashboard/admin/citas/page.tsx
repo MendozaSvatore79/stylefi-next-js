@@ -11,12 +11,12 @@ import { useToast } from "@/components/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeader, SkeletonBlock } from "@/components/ui/estado-interfaz";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/api";
 import { consultaDeCitas, DIAS_MAXIMOS_CITAS, type ErrorDeRango, rangoInicialDeCitas } from "@/lib/admin-listas";
 import { useLanguage } from "@/lib/language-context";
-
 
 /**
  * Estados para contar y filtrar: los de la cita y dos calculados por el backend para las abiertas cuya hora ya pasó
@@ -57,7 +57,7 @@ const TEXTOS = {
   hasta: { es: "Hasta (incluido)", en: "To (inclusive)" },
   estado: { es: "Estado", en: "Status" },
   todos: { es: "Todos", en: "All" },
-  total: { es: "Citas en el rango", en: "Appointments in range" },
+  total: { es: "En el rango", en: "In range" },
   filtrandoPor: { es: "Filtrando por", en: "Filtering by" },
   quitarFiltro: { es: "Quitar filtro de negocio", en: "Remove business filter" },
   colFecha: { es: "Fecha y hora", en: "Date and time" },
@@ -87,12 +87,22 @@ const TEXTOS = {
 
 const ERRORES_DE_RANGO: Record<ErrorDeRango, { es: string; en: string }> = {
   fecha: { es: "Elige las dos fechas.", en: "Choose both dates." },
-  orden: { es: "La fecha final no puede ser anterior a la inicial.", en: "The end date cannot be before the start date." },
+  orden: {
+    es: "La fecha final no puede ser anterior a la inicial.",
+    en: "The end date cannot be before the start date.",
+  },
   rango: {
     es: `El rango no puede pasar de ${DIAS_MAXIMOS_CITAS} días.`,
     en: `The range cannot exceed ${DIAS_MAXIMOS_CITAS} days.`,
   },
 };
+
+function varianteCita(status: EstadoCita): "success" | "warning" | "danger" | "secondary" {
+  if (status === "completed" || status === "confirmed") return "success";
+  if (status === "pending") return "warning";
+  if (status === "cancelled" || status === "no_show") return "danger";
+  return "secondary";
+}
 
 /** Citas de toda la plataforma para el admin (GET /admin/appointments). Solo lectura. */
 export default function CitasAdminPage() {
@@ -160,24 +170,30 @@ export default function CitasAdminPage() {
     Number(valor).toLocaleString(language === "en" ? "en-US" : "es-MX", { style: "currency", currency: "MXN" });
 
   const etiquetaAdmin = (e: EstadoAdmin) =>
-    e === "por_cerrar" ? TEXTOS.porCerrar[language] : e === "sin_confirmar" ? TEXTOS.sinConfirmar[language] : etiquetaEstado(e, language);
+    e === "por_cerrar"
+      ? TEXTOS.porCerrar[language]
+      : e === "sin_confirmar"
+        ? TEXTOS.sinConfirmar[language]
+        : etiquetaEstado(e, language);
 
   return (
-    <div className="space-y-4">
-      <section className="grid gap-4 sm:grid-cols-4 xl:grid-cols-8">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>{TEXTOS.total[language]}</CardDescription>
-            <CardTitle className="text-3xl font-black">{datos?.summary.total ?? "—"}</CardTitle>
-          </CardHeader>
-        </Card>
+    <div className="mx-auto w-full max-w-7xl space-y-6">
+      <PageHeader title={TEXTOS.titulo[language]} description={TEXTOS.descripcion[language]} />
+
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
+        <div className="rounded-xl border border-zinc-200/80 bg-white p-3.5">
+          <p className="truncate text-xs font-medium text-zinc-500">{TEXTOS.total[language]}</p>
+          <p className="mt-1.5 font-mono text-2xl font-semibold tracking-tight text-zinc-900 tabular-nums">
+            {datos?.summary.total ?? "—"}
+          </p>
+        </div>
         {ESTADOS_ADMIN.map((e) => (
-          <Card key={e}>
-            <CardHeader className="pb-2">
-              <CardDescription>{etiquetaAdmin(e)}</CardDescription>
-              <CardTitle className="text-3xl font-black">{datos?.summary.byStatus[e] ?? "—"}</CardTitle>
-            </CardHeader>
-          </Card>
+          <div key={e} className="rounded-xl border border-zinc-200/80 bg-white p-3.5">
+            <p className="truncate text-xs font-medium text-zinc-500">{etiquetaAdmin(e)}</p>
+            <p className="mt-1.5 font-mono text-2xl font-semibold tracking-tight text-zinc-900 tabular-nums">
+              {datos?.summary.byStatus[e] ?? "—"}
+            </p>
+          </div>
         ))}
       </section>
 
@@ -189,16 +205,16 @@ export default function CitasAdminPage() {
         <CardContent className="space-y-4">
           {negocio ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-slate-500">{TEXTOS.filtrandoPor[language]}:</span>
-              <Badge variant="secondary" className="gap-1">
+              <span className="text-zinc-500">{TEXTOS.filtrandoPor[language]}:</span>
+              <Badge variant="secondary" className="gap-1.5">
                 {nombreDelFiltro || negocio}
                 <Link
                   href="/dashboard/admin/citas"
                   aria-label={TEXTOS.quitarFiltro[language]}
-                  className="rounded hover:text-slate-900"
+                  className="rounded hover:text-zinc-900"
                   onClick={() => setCargando(true)}
                 >
-                  <X className="size-3.5" />
+                  <X className="size-3.5" strokeWidth={1.5} />
                 </Link>
               </Badge>
             </div>
@@ -232,7 +248,7 @@ export default function CitasAdminPage() {
                   const valor = evento.target.value as "all" | EstadoAdmin;
                   cambiar(() => setEstado(valor));
                 }}
-                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700"
+                className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10"
               >
                 <option value="all">{TEXTOS.todos[language]}</option>
                 {ESTADOS_ADMIN.map((e) => (
@@ -270,57 +286,71 @@ export default function CitasAdminPage() {
             </div>
           ) : null}
 
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{TEXTOS.colFecha[language]}</TableHead>
-                  <TableHead>{TEXTOS.colServicio[language]}</TableHead>
-                  <TableHead>{TEXTOS.colSalon[language]}</TableHead>
-                  <TableHead>{TEXTOS.colProfesional[language]}</TableHead>
-                  <TableHead>{TEXTOS.colCliente[language]}</TableHead>
-                  <TableHead>{TEXTOS.colEstado[language]}</TableHead>
-                  <TableHead className="text-right">{TEXTOS.colMonto[language]}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {errorDeRango
-                  ? null
-                  : (datos?.appointments ?? []).map((cita) => (
-                      <TableRow key={cita.id}>
-                        <TableCell className="whitespace-nowrap">{fechaHoraCita(cita.scheduled_at, language)}</TableCell>
-                        <TableCell>{cita.service_name}</TableCell>
-                        <TableCell>
-                          <p className="font-medium">{cita.business.name ?? "—"}</p>
-                          <p className="text-xs text-slate-500">
-                            {cita.branch
-                              ? [cita.branch.name, cita.branch.city].filter(Boolean).join(" · ")
-                              : TEXTOS.sinSucursal[language]}
-                          </p>
-                        </TableCell>
-                        <TableCell>{cita.stylist?.name ?? TEXTOS.sinAsignar[language]}</TableCell>
-                        <TableCell>
-                          <p>{cita.client.name ?? TEXTOS.sinNombre[language]}</p>
-                          <p className="text-xs text-slate-500">{cita.client.email}</p>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="secondary">{etiquetaDeCita(cita, language)}</Badge>
-                        </TableCell>
-                        <TableCell className="text-right whitespace-nowrap">{monto(cita.total_amount)}</TableCell>
-                      </TableRow>
-                    ))}
-              </TableBody>
-            </Table>
-          </div>
+          {cargando && !datos && !errorDeRango ? (
+            <div className="space-y-2.5">
+              <SkeletonBlock className="h-12 w-full" />
+              <SkeletonBlock className="h-12 w-full" />
+              <SkeletonBlock className="h-12 w-full" />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{TEXTOS.colFecha[language]}</TableHead>
+                    <TableHead>{TEXTOS.colServicio[language]}</TableHead>
+                    <TableHead>{TEXTOS.colSalon[language]}</TableHead>
+                    <TableHead>{TEXTOS.colProfesional[language]}</TableHead>
+                    <TableHead>{TEXTOS.colCliente[language]}</TableHead>
+                    <TableHead>{TEXTOS.colEstado[language]}</TableHead>
+                    <TableHead className="text-right">{TEXTOS.colMonto[language]}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {errorDeRango
+                    ? null
+                    : (datos?.appointments ?? []).map((cita) => (
+                        <TableRow key={cita.id}>
+                          <TableCell className="font-mono text-xs whitespace-nowrap text-zinc-700 tabular-nums">
+                            {fechaHoraCita(cita.scheduled_at, language)}
+                          </TableCell>
+                          <TableCell className="font-medium text-zinc-900">{cita.service_name}</TableCell>
+                          <TableCell>
+                            <p className="font-medium text-zinc-900">{cita.business.name ?? "—"}</p>
+                            <p className="text-xs text-zinc-500">
+                              {cita.branch
+                                ? [cita.branch.name, cita.branch.city].filter(Boolean).join(" · ")
+                                : TEXTOS.sinSucursal[language]}
+                            </p>
+                          </TableCell>
+                          <TableCell className="text-zinc-700">
+                            {cita.stylist?.name ?? TEXTOS.sinAsignar[language]}
+                          </TableCell>
+                          <TableCell>
+                            <p className="text-zinc-900">{cita.client.name ?? TEXTOS.sinNombre[language]}</p>
+                            <p className="text-xs text-zinc-500">{cita.client.email}</p>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={varianteCita(cita.status)}>{etiquetaDeCita(cita, language)}</Badge>
+                          </TableCell>
+                          <TableCell className="text-right font-mono text-xs whitespace-nowrap text-zinc-900 tabular-nums">
+                            {monto(cita.total_amount)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
 
-          {cargando && !errorDeRango ? <p className="text-sm text-slate-500">{TEXTOS.cargando[language]}</p> : null}
+          {cargando && !errorDeRango ? <p className="text-xs text-zinc-500">{TEXTOS.cargando[language]}</p> : null}
           {!cargando && !error && !errorDeRango && datos?.appointments.length === 0 ? (
-            <p className="text-sm text-slate-500">{TEXTOS.vacio[language]}</p>
+            <p className="py-4 text-center text-sm text-zinc-500">{TEXTOS.vacio[language]}</p>
           ) : null}
 
           {datos && !errorDeRango ? (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-slate-500">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <p className="text-xs text-zinc-500 tabular-nums">
                 {datos.pagination.totalFiltered} {TEXTOS.resultados[language]} · {TEXTOS.pagina[language]}{" "}
                 {datos.pagination.page} {TEXTOS.de[language]} {datos.pagination.totalPages}
               </p>

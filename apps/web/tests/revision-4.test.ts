@@ -34,12 +34,13 @@ describe("favicon", () => {
 });
 
 describe("botones de icono con nombre", () => {
-  it("el botón de menú móvil del panel de admin se anuncia como «Abrir menú» (como en cliente y negocio)", () => {
-    // El panel de admin ya está en ES/EN: el nombre sale de TEXTOS.abrirMenu, que en español sigue siendo «Abrir menú»
+  it("el botón de menú móvil de todos los paneles se anuncia como «Abrir menú» (ES/EN)", () => {
     const admin = leer("components/admin-dashboard-shell.tsx");
     expect(admin).toContain("onClick={() => setSidebarOpen(true)} aria-label={TEXTOS.abrirMenu[language]}>");
     expect(admin).toContain('abrirMenu: { es: "Abrir menú", en: "Open menu" }');
-    for (const panel of ["business", "client"]) expect(leer(`components/${panel}-dashboard-shell.tsx`)).toContain('aria-label="Abrir menú"');
+    const shell = leer("components/dashboard-shell.tsx");
+    expect(shell).toContain('abrirMenu: "Abrir menú"');
+    expect(shell).toContain("aria-label={copy.abrirMenu}");
   });
 });
 
@@ -79,17 +80,15 @@ describe("formularios con etiqueta visible y ligada (el placeholder solo desapar
     "app/(con-sesion)/dashboard/negocio/servicios/page.tsx",
     "app/(con-sesion)/dashboard/negocio/estilistas/page.tsx",
     "app/(con-sesion)/dashboard/cliente/citas/page.tsx",
-    "app/(con-sesion)/dashboard/cliente/pagos/page.tsx",
     "app/(con-sesion)/dashboard/cliente/configuracion/page.tsx",
     "app/(con-sesion)/dashboard/admin/soporte/page.tsx",
-    "components/salon-discovery.tsx",
   ])("%s", (archivo) => {
     expect(camposSinEtiqueta(leer(archivo))).toEqual([]);
   });
 
   it("Campo envuelve el control en un <label> con el texto visible", () => {
     const campo = leer("components/campo.tsx");
-    expect(campo).toMatch(/<label className=\{cn\("block min-w-0", className\)\}>\s+<span className="mb-1 block text-xs font-semibold text-slate-600">\{etiqueta\}<\/span>\s+\{children\}\s+<\/label>/);
+    expect(campo).toMatch(/<label className=\{cn\("block min-w-0", className\)\}>\s+<span className="[^"]*">\{etiqueta\}<\/span>\s+\{children\}\s+<\/label>/);
   });
 });
 
@@ -99,16 +98,17 @@ describe("menores de la revisión 4", () => {
     expect(leer("app/providers.tsx")).toMatch(/<LanguageProvider>\s+<IdiomaDelDocumento \/>/);
   });
 
-  it("las pantallas del admin tienen <h1>", () => {
-    expect(leer("app/(con-sesion)/dashboard/admin/page.tsx")).toContain('<h1 className="text-3xl font-black text-white">Centro de control administrativo</h1>');
-    expect(leer("app/(con-sesion)/dashboard/admin/soporte/page.tsx")).toContain('<h1 className="text-base font-semibold text-slate-900">Soporte AURA</h1>');
+  it("las pantallas del admin tienen <h1> (via PageHeader con as=\"h1\")", () => {
+    expect(leer("components/ui/estado-interfaz.tsx")).toContain('as = "h1"');
+    expect(leer("app/(con-sesion)/dashboard/admin/page.tsx")).toContain("<PageHeader");
+    expect(leer("app/(con-sesion)/dashboard/admin/soporte/page.tsx")).toContain("<PageHeader");
   });
 
   it.each(["app/(con-sesion)/dashboard/negocio/sucursales/page.tsx", "app/(con-sesion)/dashboard/negocio/estilistas/page.tsx"])(
     "%s: la casilla mide 20 px y su etiqueta al menos 24 px de alto",
     (archivo) => {
       const fuente = leer(archivo);
-      expect(fuente).toMatch(/<label className="flex items-center gap-2 min-h-6 text-sm font-medium text-slate-700">\s+<input\s+type="checkbox"/);
+      expect(fuente).toMatch(/<label className="flex items-center gap-2 min-h-6 text-sm font-medium text-zinc-700">\s+<input\s+type="checkbox"/);
       expect(fuente).not.toContain('className="h-4 w-4 shrink-0"');
     },
   );

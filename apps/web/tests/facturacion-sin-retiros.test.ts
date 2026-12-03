@@ -1,6 +1,7 @@
 /**
- * Facturación del negocio mientras los pagos en línea estén apagados: «Próximamente», sin retiros por CLABE
- * (0ff3809 mostraba retiros «completados» sin transferencia real), y el RFC opcional en Perfil, en ES/EN.
+ * Facturación del negocio: sin retiros por CLABE (0ff3809 mostraba retiros «completados» sin transferencia real); solo
+ * la tarjeta de cobros con Stripe Connect (que no aparece mientras estén apagados) y «Próximamente» para planes y
+ * facturación. El RFC es opcional en Perfil, en ES/EN.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -17,13 +18,22 @@ describe("Facturación sin retiros", () => {
     expect(fuente).not.toMatch(/payouts|withdraw|clabe|SPEI/i);
   });
 
-  it("no promete pagos en línea, Stripe ni retiros", () => {
-    expect(sinComentarios).not.toMatch(/Stripe|retir|habilitad/i);
+  it("no promete retiros ni algo «habilitado» por el RFC", () => {
+    expect(sinComentarios).not.toMatch(/retir|habilitad/i);
   });
 
-  it("la pestaña Facturación vuelve a «Facturación» / «Pagos y planes»", () => {
+  it("Stripe solo entra por la tarjeta de cobros con tarjeta (Connect), en la sección Facturación", () => {
+    const facturacion = codigo.slice(codigo.indexOf('activeSection === "billing" ?'), codigo.indexOf('activeSection === "security" ?'));
+    expect(facturacion).toContain("<CobrosConTarjeta regreso={regreso} />");
+    expect(facturacion).toContain("{T.proximamente[language]}");
+    expect(facturacion).toContain("{T.proximamenteDesc[language]}");
+    const fueraDeConnect = codigo.replace(/import \{ regresoDeStripe \} from "@\/lib\/cobros-con-tarjeta";/, "").replace(/regresoDeStripe\(parametros\.stripe\)/, "");
+    expect(fueraDeConnect).not.toMatch(/Stripe/);
+  });
+
+  it("la pestaña se llama «Facturación» / «Billing»", () => {
     expect(tabla).toContain('facturacion: { es: "Facturación", en: "Billing" }');
-    expect(tabla).toContain('pagosPlanes: { es: "Pagos y planes", en: "Payments and plans" }');
+    expect(tabla).toContain('proximamente: { es: "Próximamente", en: "Coming soon" }');
   });
 });
 

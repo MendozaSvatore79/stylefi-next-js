@@ -32,8 +32,8 @@ describe("sin setState en efectos", () => {
 });
 
 describe("menú del avatar en los paneles", () => {
-  it.each(["admin", "business", "client"])("%s: se cierra al cambiar de ruta porque recuerda dónde se abrió", (panel) => {
-    const fuente = leer(`components/${panel}-dashboard-shell.tsx`);
+  it.each(["admin-dashboard-shell.tsx", "dashboard-shell.tsx"])("%s: se cierra al cambiar de ruta porque recuerda dónde se abrió", (archivo) => {
+    const fuente = leer(`components/${archivo}`);
     expect(fuente).toContain("const avatarMenuOpen = menuAbiertoEn === pathname;");
     expect(fuente).toContain("setMenuAbiertoEn((abiertoEn) => (abiertoEn === pathname ? null : pathname))");
   });

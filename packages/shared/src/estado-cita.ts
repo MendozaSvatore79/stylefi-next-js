@@ -50,6 +50,20 @@ export function puedeModificarCliente(
 }
 
 /**
+ * Si el cliente puede cancelar. Es la regla de puedeModificarCliente, salvo cuando el negocio le cambió el estilista
+ * por una ausencia (stylist_changed_at): entonces puede cancelar hasta la hora de la cita (decisión del 2026-12-02;
+ * el servidor aplica la misma). Reagendar sigue con el plazo de 2 horas.
+ */
+export function puedeCancelarCliente(
+  cita: { status: string; scheduled_at: string | Date; stylist_changed_at?: string | Date | null },
+  ahora: Date = new Date(),
+): "permitido" | "fuera-de-plazo" | "cerrada" {
+  if (!cita.stylist_changed_at) return puedeModificarCliente(cita, ahora);
+  if (cita.status !== "pending" && cita.status !== "confirmed") return "cerrada";
+  return new Date(cita.scheduled_at).getTime() > ahora.getTime() ? "permitido" : "fuera-de-plazo";
+}
+
+/**
  * Si la cita es del historial y el cliente puede borrarla: completada o cancelada, o que ya pasó. Es la misma regla
  * que aplica el servidor en DELETE /client/appointments. Una cita futura activa no se borra: se cancela.
  */

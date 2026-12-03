@@ -11,7 +11,7 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
 }
 
 function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
-  return <thead data-slot="table-header" className={cn("[&_tr]:border-b [&_tr]:border-slate-200", className)} {...props} />;
+  return <thead data-slot="table-header" className={cn("[&_tr]:border-b [&_tr]:border-zinc-200/85", className)} {...props} />;
 }
 
 function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
@@ -19,29 +19,44 @@ function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
 }
 
 function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
-  return <tfoot data-slot="table-footer" className={cn("border-t border-slate-200 bg-slate-50 font-medium [&>tr]:last:border-b-0", className)} {...props} />;
+  return (
+    <tfoot
+      data-slot="table-footer"
+      className={cn("border-t border-zinc-200/85 bg-zinc-50 font-medium [&>tr]:last:border-b-0", className)}
+      {...props}
+    />
+  );
 }
 
 function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
-  return <tr data-slot="table-row" className={cn("border-b border-slate-200 transition-colors hover:bg-slate-50", className)} {...props} />;
+  return (
+    <tr
+      data-slot="table-row"
+      className={cn(
+        "border-b border-zinc-200/75 transition-colors duration-150 hover:bg-zinc-50/90 focus-within:bg-zinc-50/90 data-[state=selected]:bg-amber-50/40",
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
 function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   return (
     <th
       data-slot="table-head"
-      className={cn("h-11 px-3 text-left align-middle text-xs font-semibold uppercase tracking-[0.14em] text-slate-500", className)}
+      className={cn("h-10 px-3 text-left align-middle text-xs font-medium text-zinc-500", className)}
       {...props}
     />
   );
 }
 
 function TableCell({ className, ...props }: React.ComponentProps<"td">) {
-  return <td data-slot="table-cell" className={cn("p-3 align-middle text-slate-700", className)} {...props} />;
+  return <td data-slot="table-cell" className={cn("px-3 py-3 align-middle text-zinc-700", className)} {...props} />;
 }
 
 function TableCaption({ className, ...props }: React.ComponentProps<"caption">) {
-  return <caption data-slot="table-caption" className={cn("mt-4 text-sm text-slate-500", className)} {...props} />;
+  return <caption data-slot="table-caption" className={cn("mt-4 text-sm text-zinc-500", className)} {...props} />;
 }
 
 export { Table, TableHeader, TableBody, TableFooter, TableRow, TableHead, TableCell, TableCaption };

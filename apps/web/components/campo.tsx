@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 export default function Campo({ etiqueta, className, children }: { etiqueta: ReactNode; className?: string; children: ReactNode }) {
   return (
     <label className={cn("block min-w-0", className)}>
-      <span className="mb-1 block text-xs font-semibold text-slate-600">{etiqueta}</span>
+      <span className="mb-1.5 block text-xs font-medium text-zinc-600">{etiqueta}</span>
       {children}
     </label>
   );

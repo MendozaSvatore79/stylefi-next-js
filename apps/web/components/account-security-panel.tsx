@@ -1,8 +1,21 @@
 "use client";
 
 import { useClerk } from "@clerk/nextjs";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { KeyRound, ShieldAlert } from "lucide-react";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import Campo from "@/components/campo";
+import { SkeletonBlock } from "@/components/ui/estado-interfaz";
 import { useToast } from "@/components/toast";
 import { useLanguage } from "@/lib/language-context";
 import { useCerrarSesion } from "@/lib/sesion-cliente";
@@ -18,16 +31,28 @@ type SecurityApiResponse = { error?: string; message?: string };
 
 const ACCESO = {
   es: {
-    titulo: "Contraseña y acceso",
-    texto: "Tu contraseña, tu correo y las formas de entrar (correo o Google) se administran en tu perfil de acceso.",
-    boton: "Administrar mi acceso",
+    titulo: "Contraseña y métodos de acceso",
+    texto: "Tu contraseña, correo principal y acceso con Google se administran desde tu perfil seguro.",
+    boton: "Administrar acceso",
+    confirmarTitulo: "Confirmar eliminación de cuenta",
+    confirmarBoton: "Eliminar cuenta",
+    cancelar: "Cancelar",
+    enviando: "Enviando...",
+    correoLabel: "Correo de confirmación",
+    tokenLabel: "Código de 6 dígitos",
   },
   en: {
-    titulo: "Password and access",
-    texto: "Your password, email and sign-in methods (email or Google) are managed in your access profile.",
-    boton: "Manage my access",
+    titulo: "Password and sign-in methods",
+    texto: "Your password, primary email, and Google sign-in are managed from your secure access profile.",
+    boton: "Manage access",
+    confirmarTitulo: "Confirm account deletion",
+    confirmarBoton: "Delete account",
+    cancelar: "Cancel",
+    enviando: "Sending...",
+    correoLabel: "Confirmation email",
+    tokenLabel: "6-digit code",
   },
-};
+} as const;
 
 /**
  * Seguridad de la cuenta. Contraseña, correo y métodos de acceso: perfil de Clerk (openUserProfile).
@@ -43,36 +68,47 @@ export default function AccountSecurityPanel({ title }: { title: string }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isSendingDeleteToken, setIsSendingDeleteToken] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleteForm, setDeleteForm] = useState({ confirmation: "", token: "" });
 
-  const loadSecurity = useCallback(async () => {
-    try {
-      const response = await api("/api/account/security", { cache: "no-store" });
-      const payload = (await response.json()) as AccountSecurity & { error?: string };
-      if (!response.ok) {
-        throw new Error(payload.error ?? t("security.cantLoad"));
+  useEffect(() => {
+    let active = true;
+
+    async function fetchSecurity() {
+      try {
+        const response = await api("/api/account/security", { cache: "no-store" });
+        const payload = (await response.json()) as AccountSecurity & { error?: string };
+        if (!active) return;
+        if (!response.ok) {
+          throw new Error(payload.error ?? t("security.cantLoad"));
+        }
+        setSecurity(payload);
+      } catch (error) {
+        if (!active) return;
+        showToast({
+          type: "error",
+          title: t("security.loadErrorTitle"),
+          message: error instanceof Error ? error.message : t("security.cantLoad"),
+        });
+      } finally {
+        if (active) setIsLoading(false);
       }
-      setSecurity(payload);
-    } catch (error) {
-      showToast({
-        type: "error",
-        title: t("security.loadErrorTitle"),
-        message: error instanceof Error ? error.message : t("security.cantLoad"),
-      });
-    } finally {
-      setIsLoading(false);
     }
+
+    void fetchSecurity();
+    return () => {
+      active = false;
+    };
   }, [showToast, t]);
 
-  useEffect(() => {
-    void loadSecurity();
-  }, [loadSecurity]);
-
-  const handleDeleteAccount = async (event: FormEvent<HTMLFormElement>) => {
+  const handleDeleteSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!security || !window.confirm(t("security.deleteConfirm"))) {
-      return;
-    }
+    if (!security) return;
+    setConfirmOpen(true);
+  };
+
+  const executeDeleteAccount = async () => {
+    if (!security) return;
     setIsDeleting(true);
     try {
       const response = await api("/api/account/security", {
@@ -97,9 +133,7 @@ export default function AccountSecurityPanel({ title }: { title: string }) {
   };
 
   const handleRequestDeleteToken = async () => {
-    if (!security) {
-      return;
-    }
+    if (!security) return;
     if (deleteForm.confirmation.trim().toLowerCase() !== security.email.toLowerCase()) {
       showToast({ type: "error", title: t("security.confirmEmail"), message: t("security.confirmEmailText") });
       return;
@@ -128,76 +162,117 @@ export default function AccountSecurityPanel({ title }: { title: string }) {
   };
 
   return (
-    <article className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{t("settings.security")}</p>
-      <h2 className="mt-2 text-2xl font-black text-[#151138]">{title}</h2>
+    <article className="rounded-xl border border-zinc-200/85 bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+      <p className="text-xs font-medium text-zinc-500">{t("settings.security")}</p>
+      <h2 className="mt-1 text-xl font-medium tracking-[-0.015em] text-zinc-900">{title}</h2>
 
-      {isLoading ? <p className="mt-4 text-sm text-slate-600">{t("security.loading")}</p> : null}
+      {isLoading ? (
+        <div className="mt-5 space-y-3">
+          <SkeletonBlock className="h-16 w-full" />
+          <SkeletonBlock className="h-24 w-full" />
+        </div>
+      ) : null}
 
       {security ? (
-        <>
-          <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-            <p>
-              {t("security.email")}: <span className="font-semibold">{security.email}</span>
-            </p>
-            <p className="mt-1">
-              {t("security.accessMethod")}: {security.hasGoogle ? t("security.accessGoogle") : t("security.accessPassword")}
-            </p>
+        <div className="mt-5 space-y-5">
+          <dl className="grid gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-4 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-xs font-medium text-zinc-500">{t("security.email")}</dt>
+              <dd className="mt-1 font-medium text-zinc-900">{security.email}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-zinc-500">{t("security.accessMethod")}</dt>
+              <dd className="mt-1 font-medium text-zinc-900">
+                {security.hasGoogle ? t("security.accessGoogle") : t("security.accessPassword")}
+              </dd>
+            </div>
+          </dl>
+
+          <div className="rounded-xl border border-zinc-200/80 bg-white p-4">
+            <div className="flex items-start gap-3">
+              <KeyRound className="mt-0.5 size-4 shrink-0 text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-zinc-900">{acceso.titulo}</p>
+                <p className="mt-1 text-xs leading-5 text-zinc-500">{acceso.texto}</p>
+                <button
+                  type="button"
+                  onClick={() => openUserProfile()}
+                  className="mt-3 inline-flex h-9 items-center justify-center rounded-lg bg-zinc-900 px-4 text-xs font-medium text-white transition-colors duration-150 hover:bg-zinc-800 active:scale-[0.98]"
+                >
+                  {acceso.boton}
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-            <p className="text-sm font-bold text-slate-800">{acceso.titulo}</p>
-            <p className="mt-1 text-xs text-slate-600">{acceso.texto}</p>
-            <button
-              type="button"
-              onClick={() => openUserProfile()}
-              className="mt-3 inline-flex h-10 items-center justify-center rounded-xl bg-[#151138] px-4 text-sm font-semibold text-white transition hover:opacity-90"
-            >
-              {acceso.boton}
-            </button>
-          </div>
+          <form className="space-y-4 rounded-xl border border-red-200/90 bg-red-50/40 p-4" onSubmit={handleDeleteSubmit}>
+            <div className="flex items-start gap-2.5">
+              <ShieldAlert className="mt-0.5 size-4 shrink-0 text-red-700" strokeWidth={1.5} aria-hidden="true" />
+              <div>
+                <p className="text-sm font-medium text-red-900">{t("security.dangerZone")}</p>
+                <p className="mt-1 text-xs leading-5 text-red-800">{t("security.dangerText")}</p>
+              </div>
+            </div>
 
-          <form className="mt-8 space-y-3 rounded-2xl border border-rose-200 bg-rose-50 p-4" onSubmit={handleDeleteAccount}>
-            <p className="text-sm font-bold text-rose-700">{t("security.dangerZone")}</p>
-            <p className="text-xs text-rose-700">{t("security.dangerText")}</p>
+            <Campo etiqueta={acceso.correoLabel}>
+              <input
+                value={deleteForm.confirmation}
+                onChange={(event) => setDeleteForm((current) => ({ ...current, confirmation: event.target.value }))}
+                placeholder={security.email}
+                className="h-10 w-full rounded-lg border border-red-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition-colors duration-150 focus:border-red-600 focus:ring-2 focus:ring-red-500/15"
+              />
+            </Campo>
 
-            <input
-              value={deleteForm.confirmation}
-              onChange={(event) => setDeleteForm((current) => ({ ...current, confirmation: event.target.value }))}
-              placeholder={`${t("security.confirmEmailPlaceholder")} ${security.email}`}
-              className="h-11 w-full rounded-xl border border-rose-200 bg-white px-3 text-sm outline-none ring-rose-300 focus:ring"
-            />
-
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={handleRequestDeleteToken}
                 disabled={isSendingDeleteToken}
-                className="inline-flex h-10 items-center justify-center rounded-xl border border-rose-300 bg-white px-4 text-sm font-semibold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-70"
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-red-200 bg-white px-3.5 text-xs font-medium text-red-800 transition-colors duration-150 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {isSendingDeleteToken ? t("security.deleting") : t("security.sendDeleteToken")}
+                {isSendingDeleteToken ? acceso.enviando : t("security.sendDeleteToken")}
               </button>
-              <p className="text-xs text-rose-700">{t("security.deleteTokenHint")}</p>
+              <p className="text-xs text-red-800">{t("security.deleteTokenHint")}</p>
             </div>
 
-            <input
-              value={deleteForm.token}
-              onChange={(event) => setDeleteForm((current) => ({ ...current, token: event.target.value }))}
-              inputMode="numeric"
-              maxLength={6}
-              placeholder={t("security.deleteTokenPlaceholder")}
-              className="h-11 w-full rounded-xl border border-rose-200 bg-white px-3 text-sm outline-none ring-rose-300 focus:ring"
-            />
+            <Campo etiqueta={acceso.tokenLabel}>
+              <input
+                value={deleteForm.token}
+                onChange={(event) => setDeleteForm((current) => ({ ...current, token: event.target.value }))}
+                inputMode="numeric"
+                maxLength={6}
+                placeholder={t("security.deleteTokenPlaceholder")}
+                className="h-10 w-full rounded-lg border border-red-200 bg-white px-3 font-mono text-sm tracking-widest text-zinc-900 placeholder:font-sans placeholder:tracking-normal placeholder:text-zinc-400 outline-none transition-colors duration-150 focus:border-red-600 focus:ring-2 focus:ring-red-500/15"
+              />
+            </Campo>
 
             <button
               type="submit"
               disabled={isDeleting}
-              className="inline-flex h-11 items-center justify-center rounded-xl bg-rose-600 px-5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-70"
+              className="inline-flex h-10 items-center justify-center rounded-lg bg-red-700 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-red-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isDeleting ? t("security.deleting") : t("security.deleteForever")}
             </button>
           </form>
-        </>
+
+          <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{acceso.confirmarTitulo}</AlertDialogTitle>
+                <AlertDialogDescription>{t("security.deleteConfirm")}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{acceso.cancelar}</AlertDialogCancel>
+                <AlertDialogAction
+                  className="bg-red-700 text-white hover:bg-red-800"
+                  onClick={() => void executeDeleteAccount()}
+                >
+                  {acceso.confirmarBoton}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
       ) : null}
     </article>
   );

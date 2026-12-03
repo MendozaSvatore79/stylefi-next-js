@@ -1,11 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowRight, CalendarCheck2, Check, Store } from "lucide-react";
+
 import PlatformOnboardingModal from "@/components/platform-onboarding-modal";
+import { EmptyState, ErrorState, PageHeader, SkeletonBlock, StatCard } from "@/components/ui/estado-interfaz";
+import { useToast } from "@/components/toast";
 import { colorEstado, etiquetaEstado, fechaHoraCita } from "@stylefi/shared";
 import { useLanguage } from "@/lib/language-context";
 import { api } from "@/lib/api";
-import { AVISO_PAGOS, pagosEnLineaDe } from "@/lib/pagos-en-linea";
+import { AVISO_PAGOS } from "@/lib/pagos-en-linea";
 
 type Appointment = {
   id: string;
@@ -15,52 +20,104 @@ type Appointment = {
   total_amount: string;
 };
 
-type PaymentMethod = {
-  id: string;
-  provider: string;
-  is_default: boolean;
-};
+const TEXTOS = {
+  es: {
+    explorar: "Explorar salones",
+    nuevaCita: "Agendar cita",
+    verTodas: "Ver todas",
+    errorCarga: "No pudimos cargar el resumen de tu cuenta.",
+    sinActividad: "Sin reservas registradas todavía.",
+  },
+  en: {
+    explorar: "Browse salons",
+    nuevaCita: "Book appointment",
+    verTodas: "View all",
+    errorCarga: "We could not load your account overview.",
+    sinActividad: "No bookings recorded yet.",
+  },
+} as const;
 
 export default function ClienteDashboardPage() {
   const { t, language } = useLanguage();
+  const { showToast } = useToast();
+  const copy = TEXTOS[language];
   const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const [methods, setMethods] = useState<PaymentMethod[]>([]);
-  // Con los pagos en línea apagados (decisión de producto) no se habla de tarjetas ni métodos guardados: aviso de pago
-  // en el salón. null = todavía no se sabe (no se muestra ninguno de los dos).
-  const [pagosEnLinea, setPagosEnLinea] = useState<boolean | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [hasError, setHasError] = useState(false);
 
-  useEffect(() => {
-    void (async () => {
-      const [appointmentsResponse, methodsResponse, onboardingResponse] = await Promise.all([
+  const loadOverview = useCallback(async () => {
+    setIsLoading(true);
+    setHasError(false);
+    try {
+      const [appointmentsResponse, onboardingResponse] = await Promise.all([
         api("/api/client/appointments", { cache: "no-store" }),
-        api("/api/client/payment-methods", { cache: "no-store" }),
         api("/api/onboarding", { cache: "no-store" }),
       ]);
+
+      if (!appointmentsResponse.ok) {
+        setHasError(true);
+      }
 
       if (appointmentsResponse.ok) {
         const payload = (await appointmentsResponse.json()) as { appointments: Appointment[] };
         setAppointments(payload.appointments ?? []);
       }
 
-      if (methodsResponse.ok) {
-        const payload = (await methodsResponse.json()) as { methods: PaymentMethod[]; pagosEnLinea?: unknown };
-        setMethods(payload.methods ?? []);
-        setPagosEnLinea(pagosEnLineaDe(payload));
-      }
-
       if (onboardingResponse.ok) {
         const payload = (await onboardingResponse.json()) as { seen: boolean };
         setShowOnboarding(!payload.seen);
       }
+    } catch {
+      setHasError(true);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const [appointmentsResponse, onboardingResponse] = await Promise.all([
+          api("/api/client/appointments", { cache: "no-store" }),
+          api("/api/onboarding", { cache: "no-store" }),
+        ]);
+
+        if (!active) return;
+
+        if (!appointmentsResponse.ok) {
+          setHasError(true);
+        }
+
+        if (appointmentsResponse.ok) {
+          const payload = (await appointmentsResponse.json()) as { appointments: Appointment[] };
+          setAppointments(payload.appointments ?? []);
+        }
+
+        if (onboardingResponse.ok) {
+          const payload = (await onboardingResponse.json()) as { seen: boolean };
+          setShowOnboarding(!payload.seen);
+        }
+      } catch {
+        if (active) setHasError(true);
+      } finally {
+        if (active) setIsLoading(false);
+      }
     })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const closeOnboarding = async () => {
     try {
-      await api("/api/onboarding", { method: "POST" });
-    } catch (error) {
-      console.error("No se pudo actualizar onboarding global", error);
+      const response = await api("/api/onboarding", { method: "POST" });
+      if (!response.ok) {
+        showToast({ type: "error", title: t("dashboard.client.welcome"), message: copy.errorCarga });
+      }
+    } catch {
+      showToast({ type: "error", title: t("dashboard.client.welcome"), message: copy.errorCarga });
     } finally {
       setShowOnboarding(false);
     }
@@ -77,130 +134,153 @@ export default function ClienteDashboardPage() {
       appointments: appointments.length,
       pending,
       confirmed,
-      methods: methods.length,
       spent,
     };
-  }, [appointments, methods]);
+  }, [appointments]);
 
   return (
-    <section className="space-y-8">
-      <div>
-        <h2 className="text-3xl font-black text-[#151138]">{t("dashboard.client.welcome")}</h2>
-        <p className="mt-2 text-slate-600">{t("dashboard.client.subtitle")}</p>
-      </div>
+    <section className="space-y-6">
+      <PageHeader
+        title={t("dashboard.client.welcome")}
+        description={t("dashboard.client.subtitle")}
+        actions={
+          <>
+            <Link
+              href="/dashboard/cliente/salones"
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-800 transition-colors duration-150 hover:bg-zinc-50"
+            >
+              <Store className="size-4 text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
+              {copy.explorar}
+            </Link>
+            <Link
+              href="/dashboard/cliente/citas"
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-zinc-900 px-3.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-zinc-800"
+            >
+              {copy.nuevaCita}
+              <ArrowRight className="size-4" strokeWidth={1.5} aria-hidden="true" />
+            </Link>
+          </>
+        }
+      />
 
-      <div className={`grid gap-4 sm:grid-cols-2 ${pagosEnLinea ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
-        <StatCard title={t("dashboard.client.totalAppointments")} value={String(totals.appointments)} tone="from-indigo-500 to-indigo-700" />
-        <StatCard title={t("dashboard.client.pending")} value={String(totals.pending)} tone="from-amber-500 to-orange-600" />
-        <StatCard title={t("dashboard.client.confirmed")} value={String(totals.confirmed)} tone="from-emerald-500 to-teal-600" />
-        {pagosEnLinea ? (
-          <StatCard title={t("dashboard.client.methods")} value={String(totals.methods)} tone="from-cyan-500 to-sky-600" />
-        ) : null}
-        <StatCard title={t("dashboard.client.spent")} value={`$${totals.spent.toFixed(2)}`} tone="from-fuchsia-500 to-purple-700" />
+      {hasError ? <ErrorState title={copy.errorCarga} onRetry={() => void loadOverview()} /> : null}
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label={t("dashboard.client.totalAppointments")} value={totals.appointments} loading={isLoading} />
+        <StatCard label={t("dashboard.client.pending")} value={totals.pending} loading={isLoading} />
+        <StatCard label={t("dashboard.client.confirmed")} value={totals.confirmed} loading={isLoading} />
+        <StatCard label={t("dashboard.client.spent")} value={`$${totals.spent.toFixed(2)}`} accent loading={isLoading} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 space-y-6">
-          <article className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm hover:shadow-md transition-shadow">
-            <div className="flex items-start justify-between gap-4">
+        <div className="space-y-6 lg:col-span-2">
+          <article className="rounded-xl border border-zinc-200/85 bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+            <div className="flex items-center justify-between gap-4">
               <div>
-                <p className="text-sm font-semibold uppercase tracking-wider text-slate-500">{t("dashboard.client.upcoming")}</p>
-                <h3 className="mt-1 text-2xl font-black text-[#151138]">{t("dashboard.client.agenda")}</h3>
+                <p className="text-xs font-medium text-zinc-500">{t("dashboard.client.upcoming")}</p>
+                <h3 className="mt-0.5 text-lg font-medium text-zinc-900">{t("dashboard.client.agenda")}</h3>
               </div>
-              <div className="text-3xl">📅</div>
+              <Link
+                href="/dashboard/cliente/citas"
+                className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 transition-colors duration-150 hover:text-zinc-900"
+              >
+                {copy.verTodas}
+                <ArrowRight className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+              </Link>
             </div>
 
-            <div className="mt-6 space-y-3">
-              {appointments.slice(0, 5).map((appointment, index) => (
-                <div
-                  key={appointment.id}
-                  className="group flex items-center gap-4 rounded-2xl border border-slate-200 bg-linear-to-r from-slate-50 to-transparent p-4 hover:border-indigo-300 hover:bg-indigo-50 transition-all"
-                >
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-100 text-lg font-bold text-indigo-600">
-                    {index + 1}
-                  </div>
-                  <div className="flex-1">
-                    <p className="font-semibold text-slate-800">{appointment.service_name}</p>
-                    <p className="text-sm text-slate-500">{fechaHoraCita(appointment.scheduled_at, language)}</p>
-                  </div>
-                  <span className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold uppercase ${colorEstado(appointment.status)}`}>
-                    {etiquetaEstado(appointment.status, language)}
-                  </span>
+            <div className="mt-5">
+              {isLoading ? (
+                <div className="space-y-2.5">
+                  {[1, 2, 3].map((row) => (
+                    <SkeletonBlock key={row} className="h-14 w-full" />
+                  ))}
                 </div>
-              ))}
-
-              {appointments.length === 0 ? (
-                <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-6 py-8 text-center">
-                  <p className="text-2xl">📭</p>
-                  <p className="mt-2 font-semibold text-slate-700">{t("dashboard.client.noUpcoming")}</p>
-                  <p className="mt-1 text-sm text-slate-600">{t("dashboard.client.noUpcomingDesc")}</p>
+              ) : appointments.length === 0 ? (
+                <EmptyState
+                  icon={CalendarCheck2}
+                  title={t("dashboard.client.noUpcoming")}
+                  description={t("dashboard.client.noUpcomingDesc")}
+                  action={
+                    <Link
+                      href="/dashboard/cliente/salones"
+                      className="inline-flex h-9 items-center rounded-lg bg-zinc-900 px-3.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-zinc-800"
+                    >
+                      {copy.explorar}
+                    </Link>
+                  }
+                />
+              ) : (
+                <div className="divide-y divide-zinc-200/75 rounded-xl border border-zinc-200/80">
+                  {appointments.slice(0, 5).map((appointment, index) => (
+                    <div
+                      key={appointment.id}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors duration-150 hover:bg-zinc-50/80"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="w-6 shrink-0 font-mono text-xs text-zinc-400 tabular-nums">
+                          {String(index + 1).padStart(2, "0")}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-zinc-900">{appointment.service_name}</p>
+                          <p className="font-mono text-xs text-zinc-500 tabular-nums">
+                            {fechaHoraCita(appointment.scheduled_at, language)}
+                          </p>
+                        </div>
+                      </div>
+                      <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-medium ${colorEstado(appointment.status)}`}>
+                        {etiquetaEstado(appointment.status, language)}
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              ) : null}
+              )}
             </div>
           </article>
 
-          <article className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm hover:shadow-md transition-shadow">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-sm font-semibold uppercase tracking-wider text-slate-500">{t("dashboard.client.activity")}</p>
-                <h3 className="mt-1 text-2xl font-black text-[#151138]">{t("dashboard.client.latest")}</h3>
-              </div>
-              <div className="text-3xl">✨</div>
-            </div>
+          <article className="rounded-xl border border-zinc-200/85 bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+            <p className="text-xs font-medium text-zinc-500">{t("dashboard.client.activity")}</p>
+            <h3 className="mt-0.5 text-lg font-medium text-zinc-900">{t("dashboard.client.latest")}</h3>
 
-            <div className="mt-6 space-y-3">
-              {appointments.slice(0, 3).map((appointment) => (
-                <div key={appointment.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
-                  <div className="flex justify-between items-center">
-                    <p className="font-semibold text-slate-800">{appointment.service_name}</p>
-                    <p className="font-bold text-indigo-600">${Number(appointment.total_amount).toFixed(2)}</p>
-                  </div>
+            <div className="mt-4">
+              {isLoading ? (
+                <div className="space-y-2">
+                  <SkeletonBlock className="h-11 w-full" />
+                  <SkeletonBlock className="h-11 w-full" />
                 </div>
-              ))}
+              ) : appointments.length === 0 ? (
+                <p className="text-sm text-zinc-500">{copy.sinActividad}</p>
+              ) : (
+                <div className="divide-y divide-zinc-200/75 rounded-xl border border-zinc-200/80">
+                  {appointments.slice(0, 3).map((appointment) => (
+                    <div key={appointment.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                      <p className="truncate font-medium text-zinc-800">{appointment.service_name}</p>
+                      <p className="shrink-0 font-mono text-sm font-medium text-zinc-900 tabular-nums">
+                        ${Number(appointment.total_amount).toFixed(2)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </article>
         </div>
 
         <div className="space-y-6">
-          {pagosEnLinea === false ? (
-            <article role="status" className="rounded-3xl border border-amber-200 bg-amber-50 p-6 text-sm font-semibold text-amber-800 shadow-sm">
-              {AVISO_PAGOS[language === "en" ? "en" : "es"]}
-            </article>
-          ) : null}
-          {pagosEnLinea ? (
-            <>
-            <article className="rounded-3xl bg-linear-to-br from-indigo-600 to-purple-700 p-8 text-white shadow-lg">
-              <p className="text-sm font-semibold uppercase tracking-wider opacity-90">{t("dashboard.client.activeMethod")}</p>
-              <h3 className="mt-2 text-xl font-black">{t("dashboard.client.fastPay")}</h3>
+          {/* Las citas se pagan en el salón: sin monedero ni tarjetas guardadas (decisión del 2026-12-01) */}
+          <article role="status" className="rounded-xl border border-amber-200 bg-amber-50/70 p-5 text-sm leading-6 text-amber-900">
+            {AVISO_PAGOS[language === "en" ? "en" : "es"]}
+          </article>
 
-              {methods.find((item) => item.is_default) ? (
-                <div className="mt-6 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-sm p-4">
-                    <p className="text-sm opacity-90">{t("dashboard.client.methodType")}</p>
-                  <p className="mt-2 text-lg font-bold uppercase">
-                    {methods.find((item) => item.is_default)?.provider}
-                  </p>
-                </div>
-              ) : (
-                <div className="mt-6 rounded-2xl bg-white/10 border-2 border-dashed border-white/40 p-6 text-center">
-                    <p className="text-sm">{t("dashboard.client.noMethod")}</p>
-                </div>
-              )}
-            </article>
-
-            <article className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm hover:shadow-md transition-shadow">
-              <p className="text-sm font-semibold uppercase tracking-wider text-slate-500">{t("dashboard.client.savedMethods")}</p>
-              <h3 className="mt-2 text-3xl font-black text-[#151138]">{totals.methods}</h3>
-              <p className="mt-3 text-sm text-slate-600">{totals.methods > 0 ? t("dashboard.client.methodsActive") : t("dashboard.client.noMethodDesc")}</p>
-            </article>
-            </>
-          ) : null}
-
-          <article className="rounded-3xl border-2 border-dashed border-indigo-300 bg-indigo-50 p-6">
-            <p className="text-sm font-bold text-indigo-900">🎯 {t("dashboard.client.steps")}</p>
-            <ul className="mt-3 space-y-2 text-sm text-indigo-800">
-              <li>✓ {t("dashboard.client.step1")}</li>
-              <li>✓ {t("dashboard.client.step2")}</li>
-              <li>✓ {t("dashboard.client.step3")}</li>
+          <article className="rounded-xl border border-zinc-200/85 bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+            <p className="text-sm font-medium text-zinc-900">{t("dashboard.client.steps")}</p>
+            <ul className="mt-3 space-y-2.5 text-xs leading-5 text-zinc-600">
+              {[t("dashboard.client.step1"), t("dashboard.client.step2"), t("dashboard.client.step3")].map((step) => (
+                <li key={step} className="flex items-start gap-2">
+                  <Check className="mt-0.5 size-3.5 shrink-0 text-[#b45309]" strokeWidth={1.5} aria-hidden="true" />
+                  <span>{step}</span>
+                </li>
+              ))}
             </ul>
           </article>
         </div>
@@ -208,16 +288,5 @@ export default function ClienteDashboardPage() {
 
       {showOnboarding ? <PlatformOnboardingModal accountType="cliente" onClose={() => void closeOnboarding()} /> : null}
     </section>
-  );
-}
-
-function StatCard({ title, value, tone }: { title: string; value: string; tone: string }) {
-  return (
-    <article className={`rounded-2xl bg-linear-to-br ${tone} p-px shadow-lg`}>
-      <div className="rounded-2xl bg-white/95 p-4">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{title}</p>
-        <p className="mt-2 text-2xl font-black text-[#151138]">{value}</p>
-      </div>
-    </article>
   );
 }

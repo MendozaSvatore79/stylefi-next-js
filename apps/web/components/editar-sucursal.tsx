@@ -33,7 +33,7 @@ export type SucursalEditable = {
 };
 
 const campo =
-  "h-10 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none ring-emerald-300 focus:ring";
+  "h-10 w-full min-w-0 rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10";
 
 /** Coordenada guardada ("19.43260000") contra la escrita: iguales si valen lo mismo. */
 function mismaCoordenada(escrita: string, guardada: string | null) {
@@ -222,12 +222,12 @@ export default function EditarSucursal({
           type="button"
           onClick={() => void usarMiUbicacion()}
           disabled={ubicando}
-          className="h-9 rounded-lg border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-70"
+          className="h-9 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-60"
         >
           {ubicando ? (en ? "Detecting..." : "Detectando...") : en ? "Update location" : "Actualizar ubicación"}
         </button>
         {estadoUbicacion ? (
-          <p role="status" aria-live="polite" className="text-xs text-slate-600">
+          <p role="status" aria-live="polite" className="text-xs text-zinc-600">
             {estadoUbicacion}
           </p>
         ) : null}
@@ -237,10 +237,10 @@ export default function EditarSucursal({
         <input className={campo} value={form.website} onChange={cambiar("website")} maxLength={LIMITES.url} placeholder={en ? "Website" : "Sitio web"} />
       </div>
 
-      <div className="rounded-lg border border-slate-200 bg-white p-2.5">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{en ? "Image" : "Imagen"}</p>
+      <div className="rounded-lg border border-zinc-200 bg-white p-3">
+        <p className="text-xs font-medium text-zinc-700">{en ? "Image" : "Imagen"}</p>
         {sucursal.image_url && !quitarImagen ? (
-          <p className="mt-1 text-xs text-slate-600">
+          <p className="mt-1 text-xs text-zinc-500">
             {imagenEsUrl ? (en ? "Current: image URL" : "Actual: URL de imagen") : en ? "Current: uploaded file" : "Actual: archivo subido"}
           </p>
         ) : null}
@@ -249,13 +249,13 @@ export default function EditarSucursal({
         ) : (
           <div className="mt-2 grid gap-2">
             <input className={campo} value={form.imageUrl} onChange={cambiar("imageUrl")} maxLength={LIMITES.url} placeholder={en ? "Image URL starting with https://" : "URL de imagen con https://"} />
-            <label className="min-w-0 text-xs text-slate-600">
+            <label className="min-w-0 text-xs text-zinc-600">
               <span className="sr-only">{en ? "New image file" : "Archivo de imagen nuevo"}</span>
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 onChange={(event) => setImagen(event.target.files?.[0] ?? null)}
-                className="block w-full min-w-0 text-xs text-transparent file:mr-0 file:cursor-pointer file:rounded-lg file:border-0 file:bg-emerald-700 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
+                className="block w-full min-w-0 text-xs text-transparent file:mr-0 file:cursor-pointer file:rounded-lg file:border-0 file:bg-zinc-900 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white"
               />
               <span className="mt-1 block truncate">{imagen?.name ?? (en ? "No new file" : "Sin archivo nuevo")}</span>
             </label>
@@ -265,26 +265,26 @@ export default function EditarSucursal({
           <button
             type="button"
             onClick={() => setQuitarImagen((q) => !q)}
-            className="mt-2 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700"
+            className="mt-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
           >
             {quitarImagen ? (en ? "Keep image" : "Conservar imagen") : en ? "Remove image" : "Quitar imagen"}
           </button>
         ) : null}
       </div>
 
-      <label className="block min-w-0 rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-600">
-        <span className="mb-1 block font-semibold uppercase tracking-wide text-slate-500">{en ? "New ownership proof (optional)" : "Comprobante nuevo (opcional)"}</span>
+      <label className="block min-w-0 rounded-lg border border-zinc-200 bg-white p-3 text-xs text-zinc-600">
+        <span className="mb-1.5 block font-medium text-zinc-700">{en ? "New ownership proof (optional)" : "Comprobante nuevo (opcional)"}</span>
         <input
           type="file"
           accept="application/pdf,image/jpeg,image/png,image/webp"
           onChange={(event) => setComprobante(event.target.files?.[0] ?? null)}
-          className="block w-full min-w-0 text-xs text-transparent file:mr-0 file:cursor-pointer file:rounded-lg file:border-0 file:bg-emerald-700 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
+          className="block w-full min-w-0 text-xs text-transparent file:mr-0 file:cursor-pointer file:rounded-lg file:border-0 file:bg-zinc-900 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white"
         />
         <span className="mt-1 block truncate">{comprobante?.name ?? (en ? "The current one is kept" : "Se conserva el actual")}</span>
       </label>
 
       {sucursal.validation_status !== "pending" ? (
-        <p data-aviso-revalidacion className={`rounded-lg px-3 py-2 text-xs ${revalida ? "bg-amber-50 font-medium text-amber-800" : "bg-slate-50 text-slate-600"}`}>
+        <p data-aviso-revalidacion className={`rounded-lg px-3 py-2 text-xs ${revalida ? "bg-amber-50 font-medium text-amber-800" : "bg-zinc-50 text-zinc-600"}`}>
           {revalida
             ? en
               ? "These changes (name, address, coordinates or proof) will send the branch back to pending approval."
@@ -300,7 +300,7 @@ export default function EditarSucursal({
           type="button"
           onClick={onCancelar}
           disabled={guardando}
-          className="h-10 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-70"
+          className="h-10 rounded-lg border border-zinc-200 bg-white px-4 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-60"
         >
           {en ? "Cancel" : "Cancelar"}
         </button>
@@ -308,7 +308,7 @@ export default function EditarSucursal({
           type="button"
           onClick={() => void guardar()}
           disabled={guardando}
-          className="h-10 rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-70"
+          className="h-10 rounded-lg bg-zinc-900 px-4 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {guardando ? (en ? "Saving..." : "Guardando...") : en ? "Save changes" : "Guardar cambios"}
         </button>

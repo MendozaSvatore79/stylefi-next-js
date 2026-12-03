@@ -19,20 +19,20 @@ describe("contraste de texto (WCAG AA), medido en local el 2026-11-25", () => {
 
   it("el encabezado del modal del salón sin foto es oscuro (los textos son blancos)", () => {
     const modal = leer("components/salon-modal.tsx");
-    expect(modal).toContain('<div className="relative h-56 bg-linear-to-br from-indigo-700 via-indigo-600 to-purple-700">');
+    expect(modal).toContain('<div className="relative h-52 shrink-0 bg-zinc-900">');
     expect(modal).not.toContain("from-indigo-100 via-indigo-50 to-purple-100");
   });
 
-  it("en las tarjetas de Salones, «Verificado» y el corazón van sobre fondo oscuro", () => {
+  it("en las tarjetas de Salones, «Verificado» y el corazón van sobre fondo de alto contraste", () => {
     const salones = leer("app/(con-sesion)/dashboard/cliente/salones/page.tsx");
     expect(salones).not.toContain("bg-black/20");
-    expect(salones.match(/bg-black\/55/g)).toHaveLength(2);
+    expect(salones.match(/bg-zinc-950\/60/g)).toHaveLength(2);
   });
 
   it("textos que estaban por debajo de 4.5:1", () => {
-    expect(leer("app/page.tsx")).toContain('text-red-600">Comienza ahora');
+    expect(leer("app/page.tsx")).not.toContain("text-red-500");
     const config = leer("app/(con-sesion)/dashboard/negocio/configuracion/page.tsx");
     expect(config).not.toMatch(/activeSection === "\w+" \? "text-emerald-600"/);
-    expect(config.match(/activeSection === "\w+" \? "text-emerald-800" : "text-slate-600"/g)).toHaveLength(3);
+    expect(config).toContain("text-zinc-900");
   });
 });

@@ -1,7 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Clock3, ClipboardList, LayoutGrid, ShieldCheck, Users } from "lucide-react";
+import {
+  Activity,
+  Ban,
+  ClipboardList,
+  Clock3,
+  LayoutGrid,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import { useSearchParams } from "next/navigation";
 
 import {
@@ -18,12 +28,11 @@ import { useToast } from "@/components/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState, PageHeader, SkeletonBlock, StatCard } from "@/components/ui/estado-interfaz";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { abrirArchivoPrivado, api, urlArchivo } from "@/lib/api";
-import AuditoriaAdminPanel from "./auditoria-panel";
-import { pestanaAdmin, rutaDePestana } from "@/lib/pestanas-admin";
+import { api } from "@/lib/api";
 import {
   correoCoincide,
   describirHistorial,
@@ -32,38 +41,12 @@ import {
   rutaDeBorrado,
   rutaDeRevision,
 } from "@/lib/borrado-usuario";
-
-type BranchVerification = {
-  id: string;
-  branch_name: string;
-  city: string | null;
-  state: string | null;
-  address: string | null;
-  image_url: string | null;
-  ownership_proof_url: string | null;
-  validation_status: "pending" | "approved" | "rejected";
-  validation_notes: string | null;
-  created_at: string;
-  verified_at: string | null;
-  business_name: string | null;
-  first_name: string | null;
-  last_name: string | null;
-  email: string;
-};
-
-type ModuleStatus = "online" | "degraded" | "offline";
-
-type AdminLiveModule = {
-  key: string;
-  title: string;
-  description: string;
-  status: ModuleStatus;
-  primaryStat: string;
-  secondaryStat: string;
-  isEnabled: boolean;
-  isMaintenance: boolean;
-  pathPrefix: string | null;
-};
+import { useLanguage } from "@/lib/language-context";
+import { pestanaAdmin, rutaDePestana } from "@/lib/pestanas-admin";
+import AuditoriaAdminPanel from "./auditoria-panel";
+import ModulosTab, { type AdminLiveModule, etiquetaEstadoModulo, type ModuleStatus } from "./modulos-tab";
+import ResumenGrafica, { type WeeklyActivity } from "./resumen-grafica";
+import VerificacionesTab, { type BranchVerification } from "./verificaciones-tab";
 
 type BranchActionDialogState = {
   branchId: string;
@@ -132,17 +115,8 @@ type EditUserFormState = {
   email: string;
 };
 
-const statusLabel: Record<ModuleStatus, string> = {
-  online: "Online",
-  degraded: "Desactivado",
-  offline: "Offline",
-};
-
-const statusVariantByModuleStatus: Record<ModuleStatus, "success" | "warning" | "danger"> = {
-  online: "success",
-  degraded: "warning",
-  offline: "danger",
-};
+const selectClass =
+  "h-10 rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10";
 
 async function leerErrorDeRespuesta(response: Response, respaldo: string): Promise<string> {
   try {
@@ -160,6 +134,8 @@ async function leerErrorDeRespuesta(response: Response, respaldo: string): Promi
 }
 
 export default function AdminDashboardPage() {
+  const { language } = useLanguage();
+  const en = language === "en";
   const { showToast } = useToast();
   // La pestaña sale de la URL para que el menú lateral (enlaces a ?pestana=) la cambie; al hacer clic en una pestaña
   // se reescribe la URL con history, que Next sincroniza con useSearchParams sin pedir nada al servidor.
@@ -167,12 +143,25 @@ export default function AdminDashboardPage() {
   const pestana = pestanaAdmin(parametros.get("pestana"));
   // "Ver en Usuarios" (desde Negocios) llega con ?buscar=correo: es la búsqueda inicial de la pestaña Usuarios
   const busquedaInicial = (parametros.get("buscar") ?? "").trim();
+
   const [branches, setBranches] = useState<BranchVerification[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
-  const [usersSummary, setUsersSummary] = useState<UsersSummary>({ total: 0, clients: 0, businesses: 0, verified: 0, banned: 0 });
-  const [usersPagination, setUsersPagination] = useState<UsersPagination>({ page: 1, pageSize: 10, totalFiltered: 0, totalPages: 1 });
+  const [usersSummary, setUsersSummary] = useState<UsersSummary>({
+    total: 0,
+    clients: 0,
+    businesses: 0,
+    verified: 0,
+    banned: 0,
+  });
+  const [usersPagination, setUsersPagination] = useState<UsersPagination>({
+    page: 1,
+    pageSize: 10,
+    totalFiltered: 0,
+    totalPages: 1,
+  });
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [liveModules, setLiveModules] = useState<AdminLiveModule[]>([]);
+  const [weeklyActivity, setWeeklyActivity] = useState<WeeklyActivity | null>(null);
   const [liveDashboardStatus, setLiveDashboardStatus] = useState<ModuleStatus>("offline");
   const [liveLoading, setLiveLoading] = useState<boolean>(true);
   const [liveSavingKey, setLiveSavingKey] = useState<string | null>(null);
@@ -184,7 +173,9 @@ export default function AdminDashboardPage() {
   const [debouncedUserQuery, setDebouncedUserQuery] = useState(busquedaInicial);
   const [userRoleFilter, setUserRoleFilter] = useState<"all" | "cliente" | "negocio">("all");
   const [userBannedFilter, setUserBannedFilter] = useState<"all" | "yes" | "no">("all");
-  const [userSortBy, setUserSortBy] = useState<"created_at" | "updated_at" | "email" | "account_type" | "name">("created_at");
+  const [userSortBy, setUserSortBy] = useState<"created_at" | "updated_at" | "email" | "account_type" | "name">(
+    "created_at",
+  );
   const [userSortDir, setUserSortDir] = useState<"asc" | "desc">("desc");
   const [refreshing, setRefreshing] = useState(false);
   const [branchActionDialog, setBranchActionDialog] = useState<BranchActionDialogState>(null);
@@ -223,8 +214,6 @@ export default function AdminDashboardPage() {
   }, [showToast]);
 
   const loadLiveDashboard = useCallback(async () => {
-    setLiveLoading(true);
-
     try {
       const response = await api("/api/admin/live-dashboard", { cache: "no-store" });
 
@@ -237,10 +226,14 @@ export default function AdminDashboardPage() {
       const payload = (await response.json()) as {
         overallStatus: ModuleStatus;
         modules: AdminLiveModule[];
+        weeklyActivity?: WeeklyActivity;
       };
 
       setLiveModules(payload.modules ?? []);
       setLiveDashboardStatus(payload.overallStatus ?? "offline");
+      if (payload.weeklyActivity) {
+        setWeeklyActivity(payload.weeklyActivity);
+      }
     } catch {
       showToast({
         type: "error",
@@ -254,73 +247,85 @@ export default function AdminDashboardPage() {
 
   // Con filtros o páginas que cambian rápido, solo cuenta el último pedido (una respuesta lenta pisaba la lista nueva)
   const pedidoDeUsuariosRef = useRef(0);
-  const loadUsers = useCallback(async (overrides?: Partial<{ page: number; pageSize: number }>) => {
-    const pedido = ++pedidoDeUsuariosRef.current;
-    const vigente = () => pedido === pedidoDeUsuariosRef.current;
-    setUsersLoading(true);
+  const loadUsers = useCallback(
+    async (overrides?: Partial<{ page: number; pageSize: number }>) => {
+      const pedido = ++pedidoDeUsuariosRef.current;
+      const vigente = () => pedido === pedidoDeUsuariosRef.current;
 
-    try {
-      const page = overrides?.page ?? usersPagination.page;
-      const pageSize = overrides?.pageSize ?? usersPagination.pageSize;
+      try {
+        const page = overrides?.page ?? usersPagination.page;
+        const pageSize = overrides?.pageSize ?? usersPagination.pageSize;
 
-      const params = new URLSearchParams({
-        search: debouncedUserQuery,
-        role: userRoleFilter,
-        banned: userBannedFilter,
-        sortBy: userSortBy,
-        sortDir: userSortDir,
-        page: String(page),
-        pageSize: String(pageSize),
-      });
+        const params = new URLSearchParams({
+          search: debouncedUserQuery,
+          role: userRoleFilter,
+          banned: userBannedFilter,
+          sortBy: userSortBy,
+          sortDir: userSortDir,
+          page: String(page),
+          pageSize: String(pageSize),
+        });
 
-      const response = await api(`/api/admin/users?${params.toString()}`, { cache: "no-store" });
-      if (!vigente()) {
-        return;
-      }
-      if (!response.ok) {
-        const message = await leerErrorDeRespuesta(response, "No se pudo cargar la lista de usuarios");
+        const response = await api(`/api/admin/users?${params.toString()}`, { cache: "no-store" });
+        if (!vigente()) {
+          return;
+        }
+        if (!response.ok) {
+          const message = await leerErrorDeRespuesta(response, "No se pudo cargar la lista de usuarios");
+          setUserActionError(message);
+          showToast({ type: "error", title: "Error al cargar usuarios", message });
+          return;
+        }
+
+        const payload = (await response.json()) as {
+          users: AdminUser[];
+          summary: UsersSummary;
+          pagination?: UsersPagination;
+        };
+        if (!vigente()) {
+          return;
+        }
+        setUsers(payload.users ?? []);
+        setUsersSummary(payload.summary ?? { total: 0, clients: 0, businesses: 0, verified: 0, banned: 0 });
+        setUsersPagination(payload.pagination ?? { page: 1, pageSize, totalFiltered: 0, totalPages: 1 });
+      } catch {
+        if (!vigente()) {
+          return;
+        }
+        const message = "No se pudo contactar al servidor al cargar usuarios.";
         setUserActionError(message);
-        showToast({ type: "error", title: "Error al cargar usuarios", message });
-        return;
+        showToast({ type: "error", title: "Error de conexión", message });
+      } finally {
+        if (vigente()) {
+          setUsersLoading(false);
+        }
       }
-
-      const payload = (await response.json()) as {
-        users: AdminUser[];
-        summary: UsersSummary;
-        pagination?: UsersPagination;
-      };
-      if (!vigente()) {
-        return;
-      }
-
-      setUsers(payload.users ?? []);
-      setUsersSummary(payload.summary ?? { total: 0, clients: 0, businesses: 0, verified: 0, banned: 0 });
-      setUsersPagination(payload.pagination ?? { page: 1, pageSize, totalFiltered: 0, totalPages: 1 });
-    } catch {
-      if (!vigente()) {
-        return;
-      }
-      const message = "No se pudo contactar al servidor al cargar usuarios.";
-      setUserActionError(message);
-      showToast({ type: "error", title: "Error de conexión", message });
-    } finally {
-      if (vigente()) {
-        setUsersLoading(false);
-      }
-    }
-  }, [debouncedUserQuery, showToast, userBannedFilter, userRoleFilter, userSortBy, userSortDir, usersPagination.page, usersPagination.pageSize]);
+    },
+    [
+      debouncedUserQuery,
+      showToast,
+      userBannedFilter,
+      userRoleFilter,
+      userSortBy,
+      userSortDir,
+      usersPagination.page,
+      usersPagination.pageSize,
+    ],
+  );
 
   useEffect(() => {
-    void Promise.all([loadBranches(), loadLiveDashboard()]);
+    void Promise.resolve().then(() => Promise.all([loadBranches(), loadLiveDashboard()]));
   }, [loadBranches, loadLiveDashboard]);
 
   useEffect(() => {
-    void loadUsers();
+    void Promise.resolve().then(() => loadUsers());
   }, [loadUsers]);
 
   const refreshDashboard = async () => {
     try {
       setRefreshing(true);
+      setLiveLoading(true);
+      setUsersLoading(true);
       await Promise.all([loadBranches(), loadLiveDashboard(), loadUsers()]);
     } finally {
       setRefreshing(false);
@@ -331,9 +336,9 @@ export default function AdminDashboardPage() {
 
   const liveSummary = useMemo(() => {
     const total = liveModules.length;
-    const enabled = liveModules.filter((module) => module.isEnabled).length;
-    const maintenance = liveModules.filter((module) => module.isEnabled && module.isMaintenance).length;
-    const disabled = liveModules.filter((module) => !module.isEnabled).length;
+    const enabled = liveModules.filter((mod) => mod.isEnabled).length;
+    const maintenance = liveModules.filter((mod) => mod.isEnabled && mod.isMaintenance).length;
+    const disabled = liveModules.filter((mod) => !mod.isEnabled).length;
     return { total, enabled, maintenance, disabled };
   }, [liveModules]);
 
@@ -346,7 +351,10 @@ export default function AdminDashboardPage() {
     return branches.filter((branch) => {
       const owner = branch.business_name || `${branch.first_name ?? ""} ${branch.last_name ?? ""}`.trim();
       const location = [branch.city, branch.state].filter(Boolean).join(" ");
-      return [branch.branch_name, owner, branch.email, branch.address, location].join(" ").toLowerCase().includes(query);
+      return [branch.branch_name, owner, branch.email, branch.address, location]
+        .join(" ")
+        .toLowerCase()
+        .includes(query);
     });
   }, [branches, branchQuery]);
 
@@ -356,12 +364,12 @@ export default function AdminDashboardPage() {
       return liveModules;
     }
 
-    return liveModules.filter((module) => {
-      return [module.title, module.description, module.pathPrefix, module.primaryStat, module.secondaryStat]
+    return liveModules.filter((mod) =>
+      [mod.title, mod.description, mod.pathPrefix, mod.primaryStat, mod.secondaryStat]
         .join(" ")
         .toLowerCase()
-        .includes(query);
-    });
+        .includes(query),
+    );
   }, [liveModules, moduleQuery]);
 
   const filteredUsers = users;
@@ -375,27 +383,41 @@ export default function AdminDashboardPage() {
         body: JSON.stringify({
           branchId,
           status,
-          notes: status === "approved" ? "Información verificada por administración." : "Rechazada por revisión administrativa.",
+          notes:
+            status === "approved"
+              ? "Información verificada por administración."
+              : "Rechazada por revisión administrativa.",
         }),
       });
 
       if (!response.ok) {
         const message = await leerErrorDeRespuesta(response, "No se pudo actualizar la validación de la sucursal");
-        showToast({ type: "error", title: "Error en verificación", message });
+        showToast({ type: "error", title: en ? "Verification error" : "Error en verificación", message });
         return;
       }
 
       setBranches((current) => current.filter((branch) => branch.id !== branchId));
       showToast({
         type: "success",
-        title: status === "approved" ? "Sucursal aprobada" : "Sucursal rechazada",
-        message: "El estado de verificación se actualizó correctamente.",
+        title:
+          status === "approved"
+            ? en
+              ? "Branch approved"
+              : "Sucursal aprobada"
+            : en
+              ? "Branch rejected"
+              : "Sucursal rechazada",
+        message: en
+          ? "Verification status was updated."
+          : "El estado de verificación se actualizó correctamente.",
       });
     } catch {
       showToast({
         type: "error",
-        title: "Error de conexión",
-        message: "No se pudo contactar al servidor al revisar la sucursal.",
+        title: en ? "Connection error" : "Error de conexión",
+        message: en
+          ? "Could not reach the server while reviewing the branch."
+          : "No se pudo contactar al servidor al revisar la sucursal.",
       });
     } finally {
       setLoadingId(null);
@@ -413,27 +435,33 @@ export default function AdminDashboardPage() {
 
       if (!response.ok) {
         const message = await leerErrorDeRespuesta(response, "No se pudo actualizar el módulo del dashboard");
-        showToast({ type: "error", title: "Error al actualizar módulo", message });
+        showToast({ type: "error", title: en ? "Module update failed" : "Error al actualizar módulo", message });
         return;
       }
 
       const payload = (await response.json()) as {
         overallStatus: ModuleStatus;
         modules: AdminLiveModule[];
+        weeklyActivity?: WeeklyActivity;
       };
 
       setLiveModules(payload.modules ?? []);
       setLiveDashboardStatus(payload.overallStatus ?? "offline");
+      if (payload.weeklyActivity) {
+        setWeeklyActivity(payload.weeklyActivity);
+      }
       showToast({
         type: "success",
-        title: "Módulo actualizado",
-        message: "La configuración del módulo se aplicó correctamente.",
+        title: en ? "Module updated" : "Módulo actualizado",
+        message: en ? "Module settings were saved." : "La configuración del módulo se aplicó correctamente.",
       });
     } catch {
       showToast({
         type: "error",
-        title: "Error de conexión",
-        message: "No se pudo contactar al servidor al actualizar el módulo.",
+        title: en ? "Connection error" : "Error de conexión",
+        message: en
+          ? "Could not reach the server while updating the module."
+          : "No se pudo contactar al servidor al actualizar el módulo.",
       });
     } finally {
       setLiveSavingKey(null);
@@ -465,21 +493,24 @@ export default function AdminDashboardPage() {
       if (!response.ok) {
         const message = await leerErrorDeRespuesta(response, "No se pudo actualizar el usuario");
         setUserActionError(message);
-        showToast({ type: "error", title: "No se pudo guardar", message });
+        showToast({ type: "error", title: en ? "Could not save" : "No se pudo guardar", message });
         return;
       }
 
       setEditUserForm(null);
       showToast({
         type: "success",
-        title: "Usuario actualizado",
-        message: "Los datos del usuario se guardaron correctamente.",
+        title: en ? "User updated" : "Usuario actualizado",
+        message: en ? "User details were saved." : "Los datos del usuario se guardaron correctamente.",
       });
+      setUsersLoading(true);
       await loadUsers();
     } catch {
-      const message = "No se pudo contactar al servidor. Revisa tu conexión e intenta de nuevo.";
+      const message = en
+        ? "Could not reach the server. Check your connection and try again."
+        : "No se pudo contactar al servidor. Revisa tu conexión e intenta de nuevo.";
       setUserActionError(message);
-      showToast({ type: "error", title: "Error de conexión", message });
+      showToast({ type: "error", title: en ? "Connection error" : "Error de conexión", message });
     } finally {
       setUserSavingId(null);
     }
@@ -505,6 +536,7 @@ export default function AdminDashboardPage() {
         return;
       }
 
+      setUsersLoading(true);
       await loadUsers();
     } catch {
       setUserActionError("No se pudo contactar al servidor. Revisa tu conexión e intenta de nuevo.");
@@ -538,55 +570,52 @@ export default function AdminDashboardPage() {
     return fullName || user.business_name || user.email;
   };
 
+  const statusBadgeVariant =
+    liveDashboardStatus === "online" ? "success" : liveDashboardStatus === "degraded" ? "warning" : "danger";
+
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
-      <Card className="border-slate-200 bg-linear-to-r from-[#13193a] to-[#1f2d64] text-white shadow-xl">
-        <CardHeader className="pb-3">
-          <h1 className="text-3xl font-black text-white">Centro de control administrativo</h1>
-          <CardDescription className="text-white/80">
-            Opera verificaciones, gobierno de módulos y estabilidad de la plataforma desde una sola consola.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Badge variant="secondary" className="border-white/20 bg-white/10 text-white">
-              <ShieldCheck className="mr-1 size-3.5" /> Panel oficial
+      <PageHeader
+        title={en ? "Admin control center" : "Centro de control administrativo"}
+        description={
+          en
+            ? "Manage branch verifications, module governance, users, and platform health."
+            : "Opera verificaciones, gobierno de módulos y estabilidad de la plataforma desde una sola consola."
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={statusBadgeVariant} className="gap-1.5">
+              <Activity className="size-3.5" strokeWidth={1.5} />
+              {en ? "Status" : "Estado"}: {etiquetaEstadoModulo(liveDashboardStatus, language)}
             </Badge>
-            <Badge variant="secondary" className="border-white/20 bg-white/10 text-white">
-              Estado: {statusLabel[liveDashboardStatus]}
-            </Badge>
+            <Button variant="outline" size="sm" onClick={() => void refreshDashboard()} disabled={refreshing}>
+              <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} strokeWidth={1.5} />
+              {refreshing ? (en ? "Refreshing..." : "Actualizando...") : en ? "Refresh data" : "Actualizar datos"}
+            </Button>
           </div>
-          <Button variant="outline" className="border-white/25 bg-white/10 text-white hover:bg-white/15" onClick={() => void refreshDashboard()}>
-            {refreshing ? "Actualizando..." : "Actualizar datos"}
-          </Button>
-        </CardContent>
-      </Card>
+        }
+      />
 
       <section id="metricas" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Sucursales pendientes</CardDescription>
-            <CardTitle className="text-3xl font-black">{pendingCount}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Usuarios totales</CardDescription>
-            <CardTitle className="text-3xl font-black text-slate-900">{usersSummary.total}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Usuarios baneados</CardDescription>
-            <CardTitle className="text-3xl font-black text-amber-700">{usersSummary.banned}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Desactivados</CardDescription>
-            <CardTitle className="text-3xl font-black text-red-700">{liveSummary.disabled}</CardTitle>
-          </CardHeader>
-        </Card>
+        <StatCard
+          label={en ? "Pending branches" : "Sucursales pendientes"}
+          value={pendingCount}
+          icon={ShieldCheck}
+          tone={pendingCount > 0 ? "warning" : "default"}
+        />
+        <StatCard label={en ? "Total users" : "Usuarios totales"} value={usersSummary.total} icon={Users} />
+        <StatCard
+          label={en ? "Suspended users" : "Usuarios suspendidos"}
+          value={usersSummary.banned}
+          icon={Ban}
+          tone={usersSummary.banned > 0 ? "warning" : "default"}
+        />
+        <StatCard
+          label={en ? "Disabled modules" : "Módulos desactivados"}
+          value={liveSummary.disabled}
+          icon={Clock3}
+          tone={liveSummary.disabled > 0 ? "danger" : "default"}
+        />
       </section>
 
       <Tabs
@@ -596,440 +625,461 @@ export default function AdminDashboardPage() {
       >
         <TabsList className="w-full justify-start overflow-x-auto">
           <TabsTrigger value="resumen">
-            <LayoutGrid className="size-4" /> Resumen
+            <LayoutGrid className="size-4" strokeWidth={1.5} /> {en ? "Overview" : "Resumen"}
           </TabsTrigger>
           <TabsTrigger value="verificaciones">
-            <ShieldCheck className="size-4" /> Verificaciones
+            <ShieldCheck className="size-4" strokeWidth={1.5} /> {en ? "Verifications" : "Verificaciones"}
           </TabsTrigger>
           <TabsTrigger value="modulos">
-            <Clock3 className="size-4" /> Módulos
+            <Clock3 className="size-4" strokeWidth={1.5} /> {en ? "Modules" : "Módulos"}
           </TabsTrigger>
           <TabsTrigger value="usuarios">
-            <Users className="size-4" /> Usuarios
+            <Users className="size-4" strokeWidth={1.5} /> {en ? "Users" : "Usuarios"}
           </TabsTrigger>
           <TabsTrigger value="auditoria">
-            <ClipboardList className="size-4" /> Auditoría
+            <ClipboardList className="size-4" strokeWidth={1.5} /> {en ? "Audit" : "Auditoría"}
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="resumen">
+        <TabsContent value="resumen" className="space-y-4">
+          <ResumenGrafica actividad={weeklyActivity} cargando={liveLoading} idioma={language} />
+
           <Card>
             <CardHeader>
-              <CardTitle>Resumen operativo</CardTitle>
-              <CardDescription>Vista ejecutiva de salud y control administrativo.</CardDescription>
+              <CardTitle>{en ? "Operational summary" : "Resumen operativo"}</CardTitle>
+              <CardDescription>
+                {en
+                  ? "Executive snapshot of platform health and account verification."
+                  : "Vista ejecutiva de salud y control administrativo."}
+              </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4 md:grid-cols-3">
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Estado general</p>
-                <p className="mt-2 text-2xl font-black text-slate-900">{statusLabel[liveDashboardStatus]}</p>
+              <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-4">
+                <p className="text-xs font-medium text-zinc-500">{en ? "Platform status" : "Estado general"}</p>
+                <p className="mt-1.5 text-2xl font-semibold tracking-tight text-zinc-900">
+                  {etiquetaEstadoModulo(liveDashboardStatus, language)}
+                </p>
+                <p className="mt-1 text-xs text-zinc-500 tabular-nums">
+                  {liveSummary.maintenance > 0
+                    ? en
+                      ? `${liveSummary.maintenance} in maintenance`
+                      : `${liveSummary.maintenance} en mantenimiento`
+                    : en
+                      ? `${liveSummary.enabled} active modules`
+                      : `${liveSummary.enabled} módulos activos`}
+                </p>
               </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Módulos totales</p>
-                <p className="mt-2 text-2xl font-black text-slate-900">{liveSummary.total}</p>
+              <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-4">
+                <p className="text-xs font-medium text-zinc-500">{en ? "Total modules" : "Módulos totales"}</p>
+                <p className="mt-1.5 font-mono text-2xl font-semibold tracking-tight text-zinc-900 tabular-nums">
+                  {liveSummary.total}
+                </p>
+                <p className="mt-1 text-xs text-zinc-500 tabular-nums">
+                  {en
+                    ? `${liveSummary.disabled} disabled`
+                    : `${liveSummary.disabled} desactivados`}
+                </p>
               </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Usuarios verificados</p>
-                <p className="mt-2 text-2xl font-black text-slate-900">{usersSummary.verified}</p>
+              <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-4">
+                <p className="text-xs font-medium text-zinc-500">{en ? "Verified users" : "Usuarios verificados"}</p>
+                <p className="mt-1.5 font-mono text-2xl font-semibold tracking-tight text-zinc-900 tabular-nums">
+                  {usersSummary.verified}
+                </p>
+                <p className="mt-1 text-xs text-zinc-500 tabular-nums">
+                  {en
+                    ? `${usersSummary.clients} clients · ${usersSummary.businesses} businesses`
+                    : `${usersSummary.clients} clientes · ${usersSummary.businesses} negocios`}
+                </p>
               </div>
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="verificaciones">
-          <Card>
-            <CardHeader>
-              <CardTitle>Verificación de sucursales</CardTitle>
-              <CardDescription>Revisa evidencia de propiedad antes de aprobar publicación.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Input value={branchQuery} onChange={(event) => setBranchQuery(event.target.value)} placeholder="Buscar por sucursal, negocio, correo o ciudad" />
-
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Sucursal</TableHead>
-                    <TableHead>Negocio</TableHead>
-                    <TableHead>Contacto</TableHead>
-                    <TableHead>Ubicación</TableHead>
-                    <TableHead>Evidencia</TableHead>
-                    <TableHead className="text-right">Acciones</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredBranches.map((branch) => (
-                    <TableRow key={branch.id}>
-                      <TableCell className="font-semibold text-slate-900">{branch.branch_name}</TableCell>
-                      <TableCell>{branch.business_name || `${branch.first_name ?? ""} ${branch.last_name ?? ""}`.trim() || "Negocio"}</TableCell>
-                      <TableCell>{branch.email}</TableCell>
-                      <TableCell>{[branch.city, branch.state].filter(Boolean).join(", ") || "Sin ubicación"}</TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap gap-2">
-                          {branch.image_url ? (
-                            <a href={urlArchivo(branch.image_url)} target="_blank" rel="noreferrer" className="text-xs font-semibold text-indigo-700 hover:underline">
-                              Imagen
-                            </a>
-                          ) : null}
-                          {branch.ownership_proof_url ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const url = branch.ownership_proof_url;
-                                if (url) {
-                                  void abrirArchivoPrivado(url).catch((err: unknown) =>
-                                    showToast({
-                                      type: "error",
-                                      title: "Error al abrir comprobante",
-                                      message: err instanceof Error ? err.message : "No se pudo abrir el comprobante.",
-                                    }),
-                                  );
-                                }
-                              }}
-                              className="text-xs font-semibold text-slate-700 hover:underline"
-                            >
-                              Comprobante
-                            </button>
-                          ) : (
-                            <Badge variant="danger">Sin comprobante</Badge>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            size="sm"
-                            onClick={() =>
-                              setBranchActionDialog({
-                                branchId: branch.id,
-                                status: "approved",
-                                branchName: branch.branch_name,
-                              })
-                            }
-                            disabled={loadingId === branch.id}
-                          >
-                            Aprobar
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            onClick={() =>
-                              setBranchActionDialog({
-                                branchId: branch.id,
-                                status: "rejected",
-                                branchName: branch.branch_name,
-                              })
-                            }
-                            disabled={loadingId === branch.id}
-                          >
-                            Rechazar
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-
-              {filteredBranches.length === 0 ? <p className="text-sm text-slate-500">No hay sucursales pendientes para el filtro actual.</p> : null}
-            </CardContent>
-          </Card>
+          <VerificacionesTab
+            branches={filteredBranches}
+            query={branchQuery}
+            onQueryChange={setBranchQuery}
+            loadingId={loadingId}
+            idioma={language}
+            onRequestAction={(branch, status) =>
+              setBranchActionDialog({
+                branchId: branch.id,
+                status,
+                branchName: branch.branch_name,
+              })
+            }
+            onProofError={(message) =>
+              showToast({
+                type: "error",
+                title: en ? "Could not open proof" : "Error al abrir comprobante",
+                message,
+              })
+            }
+          />
         </TabsContent>
 
         <TabsContent value="modulos">
-          <Card>
-            <CardHeader>
-              <CardTitle>Gobierno de módulos oficiales</CardTitle>
-              <CardDescription>Activa, desactiva o manda a mantenimiento cada módulo del sistema.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Input value={moduleQuery} onChange={(event) => setModuleQuery(event.target.value)} placeholder="Buscar módulo por nombre, ruta o stat" />
-
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Módulo</TableHead>
-                    <TableHead>Ruta</TableHead>
-                    <TableHead>Estado técnico</TableHead>
-                    <TableHead>Stat</TableHead>
-                    <TableHead className="text-right">Control</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredModules.map((module) => (
-                    <TableRow key={module.key}>
-                      <TableCell>
-                        <p className="font-semibold text-slate-900">{module.title}</p>
-                        <p className="text-xs text-slate-500">{module.description}</p>
-                      </TableCell>
-                      <TableCell className="text-xs">{module.pathPrefix || "Sin ruta"}</TableCell>
-                      <TableCell>
-                        <Badge variant={statusVariantByModuleStatus[module.status]}>{statusLabel[module.status]}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        <p className="text-sm font-semibold text-slate-900">{module.primaryStat}</p>
-                        <p className="text-xs text-slate-500">{module.secondaryStat}</p>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            size="sm"
-                            variant={module.isEnabled ? "destructive" : "default"}
-                            disabled={liveSavingKey === module.key}
-                            onClick={() =>
-                              setModuleActionDialog({
-                                moduleKey: module.key,
-                                moduleTitle: module.title,
-                                updates: { isEnabled: !module.isEnabled },
-                                actionLabel: module.isEnabled ? "desactivar" : "activar",
-                              })
-                            }
-                          >
-                            {module.isEnabled ? "Desactivar" : "Activar"}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={liveSavingKey === module.key || !module.isEnabled}
-                            onClick={() =>
-                              setModuleActionDialog({
-                                moduleKey: module.key,
-                                moduleTitle: module.title,
-                                updates: { isMaintenance: !module.isMaintenance },
-                                actionLabel: module.isMaintenance ? "quitar mantenimiento" : "poner en mantenimiento",
-                              })
-                            }
-                          >
-                            {module.isMaintenance ? "Quitar mantenimiento" : "Mantenimiento"}
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-
-              {!liveLoading && filteredModules.length === 0 ? <p className="text-sm text-slate-500">No hay módulos para el filtro actual.</p> : null}
-              {liveLoading ? <p className="text-sm text-slate-500">Cargando estado del live dashboard...</p> : null}
-            </CardContent>
-          </Card>
+          <ModulosTab
+            modules={filteredModules}
+            query={moduleQuery}
+            onQueryChange={setModuleQuery}
+            loading={liveLoading}
+            savingKey={liveSavingKey}
+            idioma={language}
+            onRequestChange={(mod, updates, actionLabel) =>
+              setModuleActionDialog({
+                moduleKey: mod.key,
+                moduleTitle: mod.title,
+                updates,
+                actionLabel,
+              })
+            }
+          />
         </TabsContent>
 
         <TabsContent value="usuarios">
           <Card>
             <CardHeader>
-              <CardTitle>Usuarios de la plataforma</CardTitle>
-              <CardDescription>Visualiza, edita, banea o elimina cuentas de clientes y negocios.</CardDescription>
+              <CardTitle>{en ? "Platform users" : "Usuarios de la plataforma"}</CardTitle>
+              <CardDescription>
+                {en
+                  ? "Inspect, edit, suspend, or remove client and business accounts."
+                  : "Visualiza, edita, suspende o elimina cuentas de clientes y negocios."}
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {userActionError ? (
                 <div role="alert" className="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                   <p>{userActionError}</p>
-                  <button type="button" className="shrink-0 font-semibold text-red-700 hover:underline" onClick={() => setUserActionError(null)}>
-                    Cerrar
+                  <button
+                    type="button"
+                    className="shrink-0 font-medium text-red-700 hover:underline"
+                    onClick={() => setUserActionError(null)}
+                  >
+                    {en ? "Dismiss" : "Cerrar"}
                   </button>
                 </div>
               ) : null}
-              <div className="grid gap-3 md:grid-cols-[1.2fr_repeat(4,minmax(0,1fr))]">
-                <Input
-                  value={userQuery}
-                  onChange={(event) => setUserQuery(event.target.value)}
-                  placeholder="Buscar por nombre, negocio, correo, rol o teléfono"
-                />
+
+              <div className="grid gap-3 md:grid-cols-[1.4fr_repeat(4,minmax(0,1fr))]">
+                <div className="relative">
+                  <Search
+                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400"
+                    strokeWidth={1.5}
+                  />
+                  <Input
+                    value={userQuery}
+                    onChange={(event) => {
+                      setUsersLoading(true);
+                      setUserQuery(event.target.value);
+                    }}
+                    placeholder={
+                      en
+                        ? "Search by name, business, email, role or phone"
+                        : "Buscar por nombre, negocio, correo, rol o teléfono"
+                    }
+                    className="pl-9"
+                  />
+                </div>
                 <select
+                  aria-label={en ? "Filter by role" : "Filtrar por rol"}
                   value={userRoleFilter}
-                  onChange={(event) => setUserRoleFilter(event.target.value as "all" | "cliente" | "negocio")}
-                  className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700"
+                  onChange={(event) => {
+                    setUsersLoading(true);
+                    setUserRoleFilter(event.target.value as "all" | "cliente" | "negocio");
+                  }}
+                  className={selectClass}
                 >
-                  <option value="all">Todos los roles</option>
-                  <option value="cliente">Cliente</option>
-                  <option value="negocio">Negocio</option>
+                  <option value="all">{en ? "All roles" : "Todos los roles"}</option>
+                  <option value="cliente">{en ? "Client" : "Cliente"}</option>
+                  <option value="negocio">{en ? "Business" : "Negocio"}</option>
                 </select>
                 <select
+                  aria-label={en ? "Filter by status" : "Filtrar por estado"}
                   value={userBannedFilter}
-                  onChange={(event) => setUserBannedFilter(event.target.value as "all" | "yes" | "no")}
-                  className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700"
+                  onChange={(event) => {
+                    setUsersLoading(true);
+                    setUserBannedFilter(event.target.value as "all" | "yes" | "no");
+                  }}
+                  className={selectClass}
                 >
-                  <option value="all">Todos los estados</option>
-                  <option value="no">Activos</option>
-                  <option value="yes">Baneados</option>
+                  <option value="all">{en ? "All statuses" : "Todos los estados"}</option>
+                  <option value="no">{en ? "Active" : "Activos"}</option>
+                  <option value="yes">{en ? "Suspended" : "Suspendidos"}</option>
                 </select>
                 <select
+                  aria-label={en ? "Sort by" : "Ordenar por"}
                   value={userSortBy}
-                  onChange={(event) => setUserSortBy(event.target.value as "created_at" | "updated_at" | "email" | "account_type" | "name")}
-                  className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700"
+                  onChange={(event) => {
+                    setUsersLoading(true);
+                    setUserSortBy(
+                      event.target.value as "created_at" | "updated_at" | "email" | "account_type" | "name",
+                    );
+                  }}
+                  className={selectClass}
                 >
-                  <option value="created_at">Orden: Alta reciente</option>
-                  <option value="updated_at">Orden: Última actualización</option>
-                  <option value="name">Orden: Nombre</option>
-                  <option value="email">Orden: Correo</option>
-                  <option value="account_type">Orden: Rol</option>
+                  <option value="created_at">{en ? "Sort: Recently joined" : "Orden: Alta reciente"}</option>
+                  <option value="updated_at">{en ? "Sort: Last updated" : "Orden: Última actualización"}</option>
+                  <option value="name">{en ? "Sort: Name" : "Orden: Nombre"}</option>
+                  <option value="email">{en ? "Sort: Email" : "Orden: Correo"}</option>
+                  <option value="account_type">{en ? "Sort: Role" : "Orden: Rol"}</option>
                 </select>
                 <select
+                  aria-label={en ? "Sort direction" : "Dirección de orden"}
                   value={userSortDir}
-                  onChange={(event) => setUserSortDir(event.target.value as "asc" | "desc")}
-                  className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700"
+                  onChange={(event) => {
+                    setUsersLoading(true);
+                    setUserSortDir(event.target.value as "asc" | "desc");
+                  }}
+                  className={selectClass}
                 >
-                  <option value="desc">Descendente</option>
-                  <option value="asc">Ascendente</option>
+                  <option value="desc">{en ? "Descending" : "Descendente"}</option>
+                  <option value="asc">{en ? "Ascending" : "Ascendente"}</option>
                 </select>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                <span>Clientes: {usersSummary.clients}</span>
-                <span>·</span>
-                <span>Negocios: {usersSummary.businesses}</span>
-                <span>·</span>
-                <span>Mostrando: {filteredUsers.length} de {usersPagination.totalFiltered}</span>
-                <span>·</span>
-                <span>Página {usersPagination.page} de {usersPagination.totalPages}</span>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 tabular-nums">
+                  <span>
+                    {en ? "Clients" : "Clientes"}: {usersSummary.clients}
+                  </span>
+                  <span>·</span>
+                  <span>
+                    {en ? "Businesses" : "Negocios"}: {usersSummary.businesses}
+                  </span>
+                  <span>·</span>
+                  <span>
+                    {en ? "Showing" : "Mostrando"}: {filteredUsers.length} {en ? "of" : "de"}{" "}
+                    {usersPagination.totalFiltered}
+                  </span>
+                  <span>·</span>
+                  <span>
+                    {en ? "Page" : "Página"} {usersPagination.page} {en ? "of" : "de"} {usersPagination.totalPages}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={usersLoading || usersPagination.page <= 1}
+                    onClick={() => {
+                      setUsersLoading(true);
+                      void loadUsers({ page: Math.max(1, usersPagination.page - 1) });
+                    }}
+                  >
+                    {en ? "Previous" : "Anterior"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={usersLoading || usersPagination.page >= usersPagination.totalPages}
+                    onClick={() => {
+                      setUsersLoading(true);
+                      void loadUsers({ page: Math.min(usersPagination.totalPages, usersPagination.page + 1) });
+                    }}
+                  >
+                    {en ? "Next" : "Siguiente"}
+                  </Button>
+                  <select
+                    aria-label={en ? "Rows per page" : "Filas por página"}
+                    value={String(usersPagination.pageSize)}
+                    onChange={(event) => {
+                      setUsersLoading(true);
+                      void loadUsers({ page: 1, pageSize: Number(event.target.value) });
+                    }}
+                    className="h-9 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-700 outline-none focus:border-zinc-900"
+                  >
+                    <option value="10">10 / {en ? "page" : "página"}</option>
+                    <option value="20">20 / {en ? "page" : "página"}</option>
+                    <option value="50">50 / {en ? "page" : "página"}</option>
+                  </select>
+                </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={usersLoading || usersPagination.page <= 1}
-                  onClick={() => void loadUsers({ page: Math.max(1, usersPagination.page - 1) })}
-                >
-                  Anterior
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={usersLoading || usersPagination.page >= usersPagination.totalPages}
-                  onClick={() => void loadUsers({ page: Math.min(usersPagination.totalPages, usersPagination.page + 1) })}
-                >
-                  Siguiente
-                </Button>
-                <select
-                  value={String(usersPagination.pageSize)}
-                  onChange={(event) => void loadUsers({ page: 1, pageSize: Number(event.target.value) })}
-                  className="h-9 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700"
-                >
-                  <option value="10">10 / página</option>
-                  <option value="20">20 / página</option>
-                  <option value="50">50 / página</option>
-                </select>
-              </div>
-
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Usuario</TableHead>
-                    <TableHead>Rol</TableHead>
-                    <TableHead>Contacto</TableHead>
-                    <TableHead>Estado</TableHead>
-                    <TableHead className="text-right">Acciones</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredUsers.map((user) => (
-                    <TableRow key={user.id}>
-                      <TableCell>
-                        <p className="font-semibold text-slate-900">{getUserDisplayName(user)}</p>
-                        <p className="text-xs text-slate-500">ID: {user.id.slice(0, 8)}...</p>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={user.account_type === "negocio" ? "warning" : "secondary"}>
-                          {user.account_type === "negocio" ? "Negocio" : "Cliente"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <p className="text-sm text-slate-900">{user.email}</p>
-                        <p className="text-xs text-slate-500">{user.phone || "Sin teléfono"}</p>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-col gap-1">
-                          <Badge variant={user.is_banned ? "danger" : "success"}>{user.is_banned ? "Baneado" : "Activo"}</Badge>
-                          <span className="text-xs text-slate-500">{user.email_verified ? "Verificado" : "Sin verificar"}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={userSavingId === user.id}
-                            onClick={() =>
-                              setEditUserForm({
-                                id: user.id,
-                                firstName: user.first_name ?? "",
-                                lastName: user.last_name ?? "",
-                                businessName: user.business_name ?? "",
-                                phone: user.phone ?? "",
-                                email: user.email,
-                              })
-                            }
-                          >
-                            Editar
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant={user.is_banned ? "default" : "destructive"}
-                            disabled={userSavingId === user.id}
-                            onClick={() =>
-                              setUserActionDialog({
-                                userId: user.id,
-                                userName: getUserDisplayName(user),
-                                action: user.is_banned ? "unban" : "ban",
-                              })
-                            }
-                          >
-                            {user.is_banned ? "Desbanear" : "Banear"}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            disabled={userSavingId === user.id}
-                            onClick={() => void openDeleteDialog(user)}
-                          >
-                            Eliminar
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-
-              {usersLoading ? <p className="text-sm text-slate-500">Cargando usuarios...</p> : null}
-              {!usersLoading && filteredUsers.length === 0 ? <p className="text-sm text-slate-500">No hay usuarios para los filtros actuales.</p> : null}
+              {usersLoading && filteredUsers.length === 0 ? (
+                <div className="space-y-2.5">
+                  <SkeletonBlock className="h-12 w-full" />
+                  <SkeletonBlock className="h-12 w-full" />
+                  <SkeletonBlock className="h-12 w-full" />
+                </div>
+              ) : !usersLoading && filteredUsers.length === 0 ? (
+                <EmptyState
+                  icon={Users}
+                  title={en ? "No users found" : "Sin usuarios"}
+                  description={
+                    en
+                      ? "No users match the current filters."
+                      : "No hay usuarios para los filtros actuales."
+                  }
+                />
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{en ? "User" : "Usuario"}</TableHead>
+                        <TableHead>{en ? "Role" : "Rol"}</TableHead>
+                        <TableHead>{en ? "Contact" : "Contacto"}</TableHead>
+                        <TableHead>{en ? "Status" : "Estado"}</TableHead>
+                        <TableHead className="text-right">{en ? "Actions" : "Acciones"}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredUsers.map((user) => (
+                        <TableRow key={user.id}>
+                          <TableCell>
+                            <p className="font-medium text-zinc-900">{getUserDisplayName(user)}</p>
+                            <p className="font-mono text-xs text-zinc-500">ID: {user.id.slice(0, 8)}…</p>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={user.account_type === "negocio" ? "warning" : "secondary"}>
+                              {user.account_type === "negocio"
+                                ? en
+                                  ? "Business"
+                                  : "Negocio"
+                                : en
+                                  ? "Client"
+                                  : "Cliente"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <p className="text-sm text-zinc-900">{user.email}</p>
+                            <p className="text-xs text-zinc-500">
+                              {user.phone || (en ? "No phone" : "Sin teléfono")}
+                            </p>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex flex-col items-start gap-1">
+                              <Badge variant={user.is_banned ? "danger" : "success"}>
+                                {user.is_banned
+                                  ? en
+                                    ? "Suspended"
+                                    : "Suspendido"
+                                  : en
+                                    ? "Active"
+                                    : "Activo"}
+                              </Badge>
+                              <span className="text-xs text-zinc-500">
+                                {user.email_verified
+                                  ? en
+                                    ? "Verified"
+                                    : "Verificado"
+                                  : en
+                                    ? "Unverified"
+                                    : "Sin verificar"}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={userSavingId === user.id}
+                                onClick={() =>
+                                  setEditUserForm({
+                                    id: user.id,
+                                    firstName: user.first_name ?? "",
+                                    lastName: user.last_name ?? "",
+                                    businessName: user.business_name ?? "",
+                                    phone: user.phone ?? "",
+                                    email: user.email,
+                                  })
+                                }
+                              >
+                                {en ? "Edit" : "Editar"}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant={user.is_banned ? "default" : "destructive"}
+                                disabled={userSavingId === user.id}
+                                onClick={() =>
+                                  setUserActionDialog({
+                                    userId: user.id,
+                                    userName: getUserDisplayName(user),
+                                    action: user.is_banned ? "unban" : "ban",
+                                  })
+                                }
+                              >
+                                {user.is_banned ? (en ? "Restore" : "Reactivar") : en ? "Suspend" : "Suspender"}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                disabled={userSavingId === user.id}
+                                onClick={() => void openDeleteDialog(user)}
+                              >
+                                {en ? "Delete" : "Eliminar"}
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
 
               {editUserForm ? (
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <p className="text-sm font-semibold text-slate-900">Editar usuario</p>
+                <div className="rounded-xl border border-zinc-200/90 bg-zinc-50/70 p-4">
+                  <p className="text-sm font-semibold text-zinc-900">
+                    {en ? "Edit user" : "Editar usuario"}
+                  </p>
                   <div className="mt-3 grid gap-3 md:grid-cols-2">
                     <Input
                       value={editUserForm.firstName}
-                      onChange={(event) => setEditUserForm((current) => (current ? { ...current, firstName: event.target.value } : null))}
-                      placeholder="Nombre"
+                      onChange={(event) =>
+                        setEditUserForm((current) => (current ? { ...current, firstName: event.target.value } : null))
+                      }
+                      placeholder={en ? "First name" : "Nombre"}
                     />
                     <Input
                       value={editUserForm.lastName}
-                      onChange={(event) => setEditUserForm((current) => (current ? { ...current, lastName: event.target.value } : null))}
-                      placeholder="Apellido"
+                      onChange={(event) =>
+                        setEditUserForm((current) => (current ? { ...current, lastName: event.target.value } : null))
+                      }
+                      placeholder={en ? "Last name" : "Apellido"}
                     />
                     <Input
                       value={editUserForm.businessName}
-                      onChange={(event) => setEditUserForm((current) => (current ? { ...current, businessName: event.target.value } : null))}
-                      placeholder="Nombre de negocio"
+                      onChange={(event) =>
+                        setEditUserForm((current) =>
+                          current ? { ...current, businessName: event.target.value } : null,
+                        )
+                      }
+                      placeholder={en ? "Business name" : "Nombre de negocio"}
                     />
                     <Input
                       value={editUserForm.phone}
-                      onChange={(event) => setEditUserForm((current) => (current ? { ...current, phone: event.target.value } : null))}
-                      placeholder="Teléfono"
+                      onChange={(event) =>
+                        setEditUserForm((current) => (current ? { ...current, phone: event.target.value } : null))
+                      }
+                      placeholder={en ? "Phone" : "Teléfono"}
                     />
                     <div className="space-y-1">
                       {/* El correo lo administra Clerk: el backend rechaza cambiarlo desde aquí */}
-                      <Input value={editUserForm.email} readOnly aria-readonly="true" className="bg-slate-100 text-slate-500" placeholder="Correo" />
-                      <p className="text-xs text-slate-500">El correo lo cambia la persona desde su cuenta.</p>
+                      <Input value={editUserForm.email} readOnly aria-readonly="true" className="bg-zinc-100 text-zinc-500" placeholder={en ? "Email" : "Correo"} />
+                      <p className="text-xs text-zinc-500">
+                        {en
+                          ? "Email is changed by the user from their account."
+                          : "El correo lo cambia la persona desde su cuenta."}
+                      </p>
                     </div>
                   </div>
-                  <div className="mt-3 flex justify-end gap-2">
+                  <div className="mt-4 flex justify-end gap-2">
                     <Button variant="outline" onClick={() => setEditUserForm(null)}>
-                      Cancelar
+                      {en ? "Cancel" : "Cancelar"}
                     </Button>
                     <Button onClick={() => void saveUserEdit()} disabled={userSavingId === editUserForm.id}>
-                      {userSavingId === editUserForm.id ? "Guardando..." : "Guardar cambios"}
+                      {userSavingId === editUserForm.id
+                        ? en
+                          ? "Saving..."
+                          : "Guardando..."
+                        : en
+                          ? "Save changes"
+                          : "Guardar cambios"}
                     </Button>
                   </div>
                 </div>
@@ -1046,15 +1096,19 @@ export default function AdminDashboardPage() {
       <AlertDialog open={Boolean(branchActionDialog)} onOpenChange={(open) => !open && setBranchActionDialog(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Confirmar acción de verificación</AlertDialogTitle>
+            <AlertDialogTitle>
+              {en ? "Confirm verification action" : "Confirmar acción de verificación"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               {branchActionDialog
-                ? `¿Deseas ${branchActionDialog.status === "approved" ? "aprobar" : "rechazar"} la sucursal ${branchActionDialog.branchName}?`
+                ? en
+                  ? `Do you want to ${branchActionDialog.status === "approved" ? "approve" : "reject"} branch ${branchActionDialog.branchName}?`
+                  : `¿Deseas ${branchActionDialog.status === "approved" ? "aprobar" : "rechazar"} la sucursal ${branchActionDialog.branchName}?`
                 : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel>{en ? "Cancel" : "Cancelar"}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 if (!branchActionDialog) {
@@ -1064,7 +1118,7 @@ export default function AdminDashboardPage() {
                 setBranchActionDialog(null);
               }}
             >
-              Confirmar
+              {en ? "Confirm" : "Confirmar"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1073,13 +1127,17 @@ export default function AdminDashboardPage() {
       <AlertDialog open={Boolean(moduleActionDialog)} onOpenChange={(open) => !open && setModuleActionDialog(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Confirmar cambio de módulo</AlertDialogTitle>
+            <AlertDialogTitle>{en ? "Confirm module change" : "Confirmar cambio de módulo"}</AlertDialogTitle>
             <AlertDialogDescription>
-              {moduleActionDialog ? `¿Deseas ${moduleActionDialog.actionLabel} el módulo ${moduleActionDialog.moduleTitle}?` : ""}
+              {moduleActionDialog
+                ? en
+                  ? `Do you want to ${moduleActionDialog.actionLabel} the ${moduleActionDialog.moduleTitle} module?`
+                  : `¿Deseas ${moduleActionDialog.actionLabel} el módulo ${moduleActionDialog.moduleTitle}?`
+                : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel>{en ? "Cancel" : "Cancelar"}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 if (!moduleActionDialog) {
@@ -1089,7 +1147,7 @@ export default function AdminDashboardPage() {
                 setModuleActionDialog(null);
               }}
             >
-              Confirmar
+              {en ? "Confirm" : "Confirmar"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1098,15 +1156,17 @@ export default function AdminDashboardPage() {
       <AlertDialog open={Boolean(userActionDialog)} onOpenChange={(open) => !open && setUserActionDialog(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Confirmar acción de usuario</AlertDialogTitle>
+            <AlertDialogTitle>{en ? "Confirm user action" : "Confirmar acción de usuario"}</AlertDialogTitle>
             <AlertDialogDescription>
               {userActionDialog
-                ? `¿Deseas ${userActionDialog.action === "ban" ? "banear" : "desbanear"} a ${userActionDialog.userName}?`
+                ? en
+                  ? `Do you want to ${userActionDialog.action === "ban" ? "suspend" : "restore"} ${userActionDialog.userName}?`
+                  : `¿Deseas ${userActionDialog.action === "ban" ? "suspender" : "reactivar"} a ${userActionDialog.userName}?`
                 : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel>{en ? "Cancel" : "Cancelar"}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 if (!userActionDialog) {
@@ -1116,7 +1176,7 @@ export default function AdminDashboardPage() {
                 setUserActionDialog(null);
               }}
             >
-              Confirmar
+              {en ? "Confirm" : "Confirmar"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1127,18 +1187,26 @@ export default function AdminDashboardPage() {
           {deleteDialog && !deleteDialog.revision.sePuede ? (
             <>
               <AlertDialogHeader>
-                <AlertDialogTitle>No se puede eliminar a {deleteDialog.userName}</AlertDialogTitle>
-                <AlertDialogDescription>La cuenta tiene historial y se conserva. Puedes suspenderla en su lugar.</AlertDialogDescription>
+                <AlertDialogTitle>
+                  {en
+                    ? `Cannot delete ${deleteDialog.userName}`
+                    : `No se puede eliminar a ${deleteDialog.userName}`}
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  {en
+                    ? "This account has platform history and is retained. You can suspend it instead."
+                    : "La cuenta tiene historial y se conserva. Puedes suspenderla en su lugar."}
+                </AlertDialogDescription>
               </AlertDialogHeader>
-              <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
+              <ul className="list-disc space-y-1 pl-5 text-sm text-zinc-700">
                 {describirHistorial(deleteDialog.revision.desglose).map((motivo) => (
                   <li key={motivo}>{motivo}</li>
                 ))}
               </ul>
               <AlertDialogFooter>
-                <AlertDialogCancel>Cerrar</AlertDialogCancel>
+                <AlertDialogCancel>{en ? "Close" : "Cerrar"}</AlertDialogCancel>
                 {deleteDialog.isBanned ? (
-                  <p className="text-sm text-slate-500">Ya está suspendida.</p>
+                  <p className="text-sm text-zinc-500">{en ? "Already suspended." : "Ya está suspendida."}</p>
                 ) : (
                   <AlertDialogAction
                     onClick={() => {
@@ -1146,7 +1214,7 @@ export default function AdminDashboardPage() {
                       setDeleteDialog(null);
                     }}
                   >
-                    Suspender en su lugar
+                    {en ? "Suspend instead" : "Suspender en su lugar"}
                   </AlertDialogAction>
                 )}
               </AlertDialogFooter>
@@ -1154,21 +1222,26 @@ export default function AdminDashboardPage() {
           ) : deleteDialog ? (
             <>
               <AlertDialogHeader>
-                <AlertDialogTitle>Eliminar a {deleteDialog.userName}</AlertDialogTitle>
+                <AlertDialogTitle>
+                  {en ? `Delete ${deleteDialog.userName}` : `Eliminar a ${deleteDialog.userName}`}
+                </AlertDialogTitle>
                 <AlertDialogDescription>
-                  Se borra la cuenta y su usuario de inicio de sesión. No se puede deshacer. Escribe el correo{" "}
-                  <span className="font-semibold">{deleteDialog.revision.usuario.email}</span> para confirmar.
+                  {en
+                    ? "The account and its sign-in user will be permanently removed. Type "
+                    : "Se borra la cuenta y su usuario de inicio de sesión. No se puede deshacer. Escribe el correo "}
+                  <span className="font-semibold text-zinc-900">{deleteDialog.revision.usuario.email}</span>
+                  {en ? " to confirm." : " para confirmar."}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <Input
-                aria-label="Correo del usuario para confirmar"
+                aria-label={en ? "User email to confirm" : "Correo del usuario para confirmar"}
                 autoComplete="off"
                 value={deleteConfirmEmail}
                 onChange={(event) => setDeleteConfirmEmail(event.target.value)}
                 placeholder={deleteDialog.revision.usuario.email}
               />
               <AlertDialogFooter>
-                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                <AlertDialogCancel>{en ? "Cancel" : "Cancelar"}</AlertDialogCancel>
                 <AlertDialogAction
                   disabled={!correoCoincide(deleteConfirmEmail, deleteDialog.revision.usuario.email)}
                   onClick={() => {
@@ -1179,7 +1252,7 @@ export default function AdminDashboardPage() {
                     setDeleteDialog(null);
                   }}
                 >
-                  Confirmar
+                  {en ? "Confirm" : "Confirmar"}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </>

@@ -1,5 +1,7 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 
 type LegalSection = {
   id: string;
@@ -23,38 +25,39 @@ export function LegalPageLayout({
   eyebrow,
   title,
   description,
-  accent,
   sections,
   alternateHref,
   alternateLabel,
   actualizado = "2026-11-18",
 }: LegalPageLayoutProps) {
-  const accentColor = accent === "blue" ? "text-blue-700" : "text-red-700";
-  const accentDot = accent === "blue" ? "bg-blue-600" : "bg-red-500";
-
   return (
-    <main className="min-h-screen overflow-hidden bg-[#ececef] text-slate-900">
-      <header className="sticky top-0 z-40 border-b border-blue-950/10 bg-[#0d1b3d] px-4 py-3 text-white shadow-[0_10px_30px_rgba(0,0,0,0.18)] sm:px-8 lg:px-16">
-        <div className="mx-auto flex max-w-7xl items-center justify-between">
-          <Link href="/" className="text-2xl font-black tracking-[0.18em]">
-            STYLEHUB
+    <main className="min-h-screen bg-[#f7f5f0] text-zinc-900">
+      <header className="sticky top-0 z-40 border-b border-zinc-900/8 bg-[#f7f5f0]/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
+          <Link href="/" className="inline-flex items-center gap-2.5">
+            <Image src="/brand/stylehub-sh.png" alt="" width={28} height={28} className="size-7 rounded-md" />
+            <span className="text-base font-medium tracking-[-0.02em] text-zinc-900">Stylehub</span>
           </Link>
-          <nav className="flex items-center gap-2" aria-label="Navegación legal">
+          <nav className="flex items-center gap-4 text-sm" aria-label="Navegación legal">
             <Link
               href="/terms-of-service"
-              className={`hidden rounded-full px-3 py-2 text-xs font-bold transition sm:inline-flex ${title === "Términos de servicio" ? "bg-white/10 text-white" : "text-white/65 hover:text-white"}`}
+              className={`hidden transition-colors duration-150 sm:inline ${
+                title === "Términos de servicio" ? "font-medium text-zinc-900" : "text-zinc-500 hover:text-zinc-900"
+              }`}
             >
               Términos
             </Link>
             <Link
               href="/privacy-policy"
-              className={`hidden rounded-full px-3 py-2 text-xs font-bold transition sm:inline-flex ${title === "Política de privacidad" ? "bg-white/10 text-white" : "text-white/65 hover:text-white"}`}
+              className={`hidden transition-colors duration-150 sm:inline ${
+                title === "Política de privacidad" ? "font-medium text-zinc-900" : "text-zinc-500 hover:text-zinc-900"
+              }`}
             >
               Privacidad
             </Link>
             <Link
               href="/"
-              className="rounded-full border border-white/10 bg-white/10 px-4 py-2 text-xs font-bold uppercase tracking-wide transition hover:-translate-y-0.5 hover:bg-white/15"
+              className="inline-flex h-9 items-center rounded-lg border border-zinc-200 bg-white px-3.5 text-xs font-medium text-zinc-800 transition-colors duration-150 hover:bg-zinc-50"
             >
               Inicio
             </Link>
@@ -62,87 +65,85 @@ export function LegalPageLayout({
         </div>
       </header>
 
-      <section className="relative px-4 py-8 sm:px-8 sm:py-12 lg:px-16">
-        <div className={`absolute ${accent === "blue" ? "-left-24" : "-right-24"} top-10 h-80 w-80 rounded-full ${accent === "blue" ? "bg-blue-500/12" : "bg-red-500/10"} blur-3xl`} />
-        <div className="relative mx-auto grid max-w-7xl gap-6 lg:grid-cols-[250px_minmax(0,1fr)] lg:items-start">
-          <aside className="lg:sticky lg:top-24">
-            <div className="rounded-3xl border border-blue-950/10 bg-[#0d1b3d] p-5 text-white shadow-[0_16px_40px_rgba(15,23,42,0.16)]">
-              <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-white/55">En esta página</p>
-              <nav className="mt-4 hidden gap-1 sm:grid lg:block" aria-label="Índice de secciones">
-                {sections.map((section, index) => (
-                  <a
-                    key={section.id}
-                    href={`#${section.id}`}
-                    className="group flex items-start gap-3 rounded-xl px-3 py-2.5 text-sm text-white/65 transition hover:bg-white/8 hover:text-white"
-                  >
-                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${index === 0 ? accentDot : "bg-white/25"}`} />
-                    <span>{section.title}</span>
-                  </a>
-                ))}
-              </nav>
-            </div>
-
-            <Link
-              href="/"
-              className="mt-4 hidden items-center gap-2 rounded-2xl border border-blue-950/10 bg-white/70 px-4 py-3 text-sm font-semibold text-[#0d1b3d] shadow-sm transition hover:-translate-y-0.5 lg:flex"
-            >
-              <span aria-hidden>←</span>
-              Volver al inicio
-            </Link>
-          </aside>
-
-          <article className="overflow-hidden rounded-4xl border border-blue-950/10 bg-white/80 shadow-[0_20px_50px_rgba(15,23,42,0.10)] backdrop-blur-md">
-            <div className="border-b border-blue-950/10 px-6 py-8 sm:px-10 sm:py-10">
-              <p className={`text-xs font-bold uppercase tracking-[0.24em] ${accentColor}`}>{eyebrow}</p>
-              <h1 className="mt-3 max-w-3xl text-4xl font-black uppercase leading-none tracking-tight text-[#0d1b3d] sm:text-5xl">
-                {title}
-              </h1>
-              <p className="mt-5 max-w-2xl text-sm leading-7 text-slate-600 sm:text-base">
-                {description}
-              </p>
-              <div className="mt-6 flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-600">
-                <span className="rounded-full border border-blue-950/10 bg-[#eef2ff] px-3 py-1.5 text-blue-800">
-                  Última actualización
-                </span>
-                <time dateTime={actualizado}>{fechaLarga(actualizado)}</time>
-              </div>
-            </div>
-
-            <div className="divide-y divide-blue-950/8 px-6 sm:px-10">
+      <section className="mx-auto grid max-w-6xl gap-6 px-4 py-10 sm:px-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:items-start lg:px-8 lg:py-14">
+        <aside className="lg:sticky lg:top-24">
+          <div className="rounded-xl border border-zinc-200/85 bg-white p-4 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+            <p className="px-2 text-xs font-medium text-zinc-500">En esta página</p>
+            <nav className="mt-3 space-y-1" aria-label="Índice de secciones">
               {sections.map((section, index) => (
-                <section key={section.id} id={section.id} className="scroll-mt-28 py-8 sm:py-10">
-                  <div className="flex gap-4">
-                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-black text-white ${index % 2 === 0 ? "bg-[#0d1b3d]" : "bg-red-600"}`}>
-                      {String(index + 1).padStart(2, "0")}
-                    </span>
-                    <div className="min-w-0">
-                      <h2 className="text-xl font-black text-[#0d1b3d] sm:text-2xl">{section.title}</h2>
-                      <div className="mt-3 space-y-4 text-sm leading-7 text-slate-700 sm:text-base">
-                        {section.content}
-                      </div>
-                    </div>
-                  </div>
-                </section>
+                <a
+                  key={section.id}
+                  href={`#${section.id}`}
+                  className="flex items-start gap-2.5 rounded-lg px-2 py-1.5 text-xs leading-5 text-zinc-600 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-900"
+                >
+                  <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <span>{section.title}</span>
+                </a>
               ))}
-            </div>
+            </nav>
+          </div>
 
-            <div className="flex flex-col gap-3 border-t border-blue-950/10 bg-[#f7f8fc] px-6 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-10">
-              <p className="text-sm font-medium text-slate-600">¿Necesitas consultar otra información?</p>
-              <Link
-                href={alternateHref}
-                className={`inline-flex w-fit items-center justify-center rounded-full px-5 py-3 text-sm font-semibold text-white shadow-lg transition hover:-translate-y-0.5 ${accent === "blue" ? "bg-blue-700 shadow-blue-500/20 hover:bg-blue-800" : "bg-[#0d1b3d] shadow-blue-950/20 hover:bg-blue-950"}`}
-              >
-                {alternateLabel} <span className="ml-2" aria-hidden>→</span>
-              </Link>
+          <Link
+            href="/"
+            className="mt-3 hidden items-center gap-2 rounded-xl border border-zinc-200/85 bg-white px-4 py-2.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 hover:text-zinc-900 lg:inline-flex lg:w-full"
+          >
+            <ArrowLeft className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+            Volver al inicio
+          </Link>
+        </aside>
+
+        <article className="overflow-hidden rounded-2xl border border-zinc-200/85 bg-white shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+          <div className="border-b border-zinc-200/80 px-6 py-8 sm:px-10">
+            <p className="text-xs font-medium text-[#b45309]">{eyebrow}</p>
+            <h1 className="mt-2 max-w-2xl text-3xl font-medium tracking-[-0.025em] text-zinc-900 sm:text-4xl">
+              {title}
+            </h1>
+            <p className="mt-3 max-w-2xl text-sm leading-7 text-zinc-600 sm:text-base">{description}</p>
+            <div className="mt-5 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+              <span className="rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-medium text-zinc-700">
+                Última actualización
+              </span>
+              <time dateTime={actualizado} className="font-mono">
+                {fechaLarga(actualizado)}
+              </time>
             </div>
-          </article>
-        </div>
+          </div>
+
+          <div className="divide-y divide-zinc-200/75 px-6 sm:px-10">
+            {sections.map((section, index) => (
+              <section key={section.id} id={section.id} className="scroll-mt-24 py-7 sm:py-8">
+                <div className="flex gap-4">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 font-mono text-xs font-medium text-zinc-600 tabular-nums">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-lg font-medium tracking-[-0.015em] text-zinc-900 sm:text-xl">{section.title}</h2>
+                    <div className="mt-2.5 space-y-3.5 text-sm leading-7 text-zinc-600 sm:text-[15px]">{section.content}</div>
+                  </div>
+                </div>
+              </section>
+            ))}
+          </div>
+
+          <div className="flex flex-col gap-3 border-t border-zinc-200/80 bg-zinc-50/70 px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-10">
+            <p className="text-sm text-zinc-600">¿Necesitas consultar el documento complementario?</p>
+            <Link
+              href={alternateHref}
+              className="inline-flex h-9 w-fit items-center gap-2 rounded-lg bg-zinc-900 px-4 text-xs font-medium text-white transition-colors duration-150 hover:bg-zinc-800"
+            >
+              {alternateLabel}
+              <ArrowRight className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+            </Link>
+          </div>
+        </article>
       </section>
 
-      <footer className="border-t border-white/10 bg-[#0d1b3d] px-4 py-6 text-white sm:px-8 lg:px-16">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 text-xs text-white/55 sm:flex-row sm:items-center sm:justify-between">
-          <p>&copy; {new Date().getFullYear()} STYLEHUB. Todos los derechos reservados.</p>
-          <p className="uppercase tracking-[0.16em]">Agenda belleza inteligente</p>
+      <footer className="border-t border-zinc-900/8 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-6 text-xs text-zinc-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+          <p>&copy; {new Date().getFullYear()} Stylehub. Todos los derechos reservados.</p>
+          <p className="font-mono text-zinc-400">Documentación legal</p>
         </div>
       </footer>
     </main>

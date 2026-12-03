@@ -1,11 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Building2,
+  CalendarClock,
+  Scissors,
+  Settings2,
+  Users,
+} from "lucide-react";
+
 import PlatformOnboardingModal from "@/components/platform-onboarding-modal";
-import { useLanguage } from "@/lib/language-context";
+import { ErrorState, PageHeader, StatCard } from "@/components/ui/estado-interfaz";
 import { api } from "@/lib/api";
 import { avisoCitasPorCerrar } from "@/lib/citas-por-cerrar";
+import { useLanguage } from "@/lib/language-context";
 
 type Summary = {
   services: number;
@@ -14,15 +25,16 @@ type Summary = {
   monthlyRevenue: number;
   clients: number;
   branches: number;
-  /** Sin ninguna aprobada el negocio no aparece en el catálogo. */
   approvedBranches: number;
-  /** Ya pasaron (hace 7 días o menos) y siguen abiertas; un backend anterior no lo manda. */
   citasPorCerrar?: number;
+  rfc?: string | null;
 };
 
 export default function NegocioDashboardPage() {
   const { t, language } = useLanguage();
+  const en = language === "en";
   const [cargado, setCargado] = useState(false);
+  const [hasError, setHasError] = useState(false);
   const [summary, setSummary] = useState<Summary>({
     services: 0,
     stylists: 0,
@@ -34,133 +46,192 @@ export default function NegocioDashboardPage() {
   });
   const [showOnboarding, setShowOnboarding] = useState(false);
 
-  useEffect(() => {
-    void (async () => {
+  const loadSummary = useCallback(async () => {
+    setHasError(false);
+    try {
       const [summaryResponse, onboardingResponse] = await Promise.all([
         api("/api/business/summary", { cache: "no-store" }),
         api("/api/onboarding", { cache: "no-store" }),
       ]);
 
-      if (summaryResponse.ok) {
+      if (!summaryResponse.ok) {
+        setHasError(true);
+      } else {
         const payload = (await summaryResponse.json()) as { summary: Summary };
         setSummary(payload.summary);
-        setCargado(true);
       }
 
       if (onboardingResponse.ok) {
         const payload = (await onboardingResponse.json()) as { seen: boolean };
         setShowOnboarding(!payload.seen);
       }
+    } catch {
+      setHasError(true);
+    } finally {
+      setCargado(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const [summaryResponse, onboardingResponse] = await Promise.all([
+          api("/api/business/summary", { cache: "no-store" }),
+          api("/api/onboarding", { cache: "no-store" }),
+        ]);
+        if (!active) return;
+
+        if (!summaryResponse.ok) {
+          setHasError(true);
+        } else {
+          const payload = (await summaryResponse.json()) as { summary: Summary };
+          setSummary(payload.summary);
+        }
+
+        if (onboardingResponse.ok) {
+          const payload = (await onboardingResponse.json()) as { seen: boolean };
+          setShowOnboarding(!payload.seen);
+        }
+      } catch {
+        if (active) setHasError(true);
+      } finally {
+        if (active) setCargado(true);
+      }
     })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const closeOnboarding = async () => {
     try {
       await api("/api/onboarding", { method: "POST" });
-    } catch (error) {
-      console.error("No se pudo actualizar onboarding global", error);
+    } catch {
+      // No bloquea el cierre del modal
     } finally {
       setShowOnboarding(false);
     }
   };
 
-  const metrics = useMemo(
-    () => [
-      { labelKey: "dashboard.business.services", value: String(summary.services), tone: "from-emerald-500 to-teal-600" },
-      { labelKey: "dashboard.business.stylists", value: String(summary.stylists), tone: "from-cyan-500 to-sky-600" },
-      {
-        labelKey: "dashboard.business.branches",
-        value: String(summary.branches),
-        // Cuántas ve el cliente: solo las aprobadas aparecen en el catálogo
-        detalle: language === "en" ? `${summary.approvedBranches} approved` : `${summary.approvedBranches} aprobada${summary.approvedBranches === 1 ? "" : "s"}`,
-        tone: "from-violet-500 to-fuchsia-600",
-      },
-      { labelKey: "dashboard.business.upcoming", value: String(summary.upcomingAppointments), tone: "from-indigo-500 to-purple-600" },
-      { labelKey: "dashboard.business.clients", value: String(summary.clients), tone: "from-amber-500 to-orange-600" },
-      { labelKey: "dashboard.business.revenueMonth", value: `$${summary.monthlyRevenue.toFixed(2)}`, tone: "from-fuchsia-500 to-pink-600" },
-    ],
-    [summary, language],
-  );
+  const avisoPorCerrar = cargado ? avisoCitasPorCerrar(summary.citasPorCerrar ?? 0, en ? "en" : "es") : null;
+  const approvedLabel = en
+    ? `${summary.approvedBranches} approved`
+    : `${summary.approvedBranches} aprobada${summary.approvedBranches === 1 ? "" : "s"}`;
 
-  const avisoPorCerrar = cargado ? avisoCitasPorCerrar(summary.citasPorCerrar ?? 0, language === "en" ? "en" : "es") : null;
+  const quickLinks = [
+    { href: "/dashboard/negocio/citas", label: t("dashboard.business.reviewAppointments"), icon: CalendarClock },
+    { href: "/dashboard/negocio/sucursales", label: t("dashboard.business.manageBranches"), icon: Building2 },
+    { href: "/dashboard/negocio/servicios", label: t("dashboard.business.manageServices"), icon: Scissors },
+    { href: "/dashboard/negocio/estilistas", label: t("dashboard.business.manageStylists"), icon: Users },
+    { href: "/dashboard/negocio/configuracion", label: t("dashboard.business.configureSalon"), icon: Settings2 },
+  ];
 
   return (
-    <section className="space-y-8">
-      <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{t("dashboard.business.summary")}</p>
-        <h2 className="mt-2 text-3xl font-black text-[#151138]">{t("dashboard.business.title")}</h2>
-        <p className="mt-2 text-slate-600">{t("dashboard.business.subtitle")}</p>
-      </div>
+    <section className="space-y-6">
+      <PageHeader
+        meta={t("dashboard.business.summary")}
+        title={t("dashboard.business.title")}
+        description={t("dashboard.business.subtitle")}
+        actions={
+          <Link
+            href="/dashboard/negocio/citas"
+            className="inline-flex h-9 items-center gap-2 rounded-lg bg-zinc-900 px-3.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-zinc-800"
+          >
+            {t("dashboard.business.reviewAppointments")}
+            <ArrowRight className="size-4" strokeWidth={1.5} aria-hidden="true" />
+          </Link>
+        }
+      />
+
+      {hasError ? (
+        <ErrorState
+          title={en ? "Could not load business overview" : "No pudimos cargar el resumen del negocio"}
+          onRetry={() => void loadSummary()}
+        />
+      ) : null}
 
       {avisoPorCerrar ? (
-        <div role="status" data-aviso-por-cerrar className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
-          <p>
-            {avisoPorCerrar}{" "}
-            <Link href="/dashboard/negocio/citas" className="font-semibold underline">
-              {language === "en" ? "Go to Appointments" : "Ir a Citas"}
-            </Link>
-          </p>
+        <div role="status" data-aviso-por-cerrar className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm text-amber-900">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" strokeWidth={1.5} aria-hidden="true" />
+            <p>{avisoPorCerrar}</p>
+          </div>
+          <Link href="/dashboard/negocio/citas" className="text-xs font-medium text-amber-950 underline underline-offset-4">
+            {en ? "Go to Appointments" : "Ir a Citas"}
+          </Link>
         </div>
       ) : null}
+
 
       {cargado && summary.approvedBranches === 0 ? (
-        <div role="status" data-aviso-visibilidad className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
-          <p className="font-semibold">
-            {language === "en" ? "Your business is not visible in the catalog yet." : "Tu negocio todavía no aparece en el catálogo."}
+        <div role="status" data-aviso-visibilidad className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-900">
+          <p className="font-medium text-amber-950">
+            {en ? "Your business is not visible in the catalog yet" : "Tu negocio todavía no aparece en el catálogo"}
           </p>
-          <p className="mt-1">
+          <p className="mt-1 text-xs leading-5 text-amber-900">
             {summary.branches === 0
-              ? language === "en"
-                ? "Register your first branch; it will appear once the administration approves it."
+              ? en
+                ? "Register your first branch; it will appear once approved by administration."
                 : "Registra tu primera sucursal; aparecerá cuando la administración la apruebe."
-              : language === "en"
-                ? "It will appear once the administration approves one of your branches."
+              : en
+                ? "It will appear once administration approves one of your branches."
                 : "Aparecerá cuando la administración apruebe alguna de tus sucursales."}{" "}
-            <Link href="/dashboard/negocio/sucursales" className="font-semibold underline">
-              {language === "en" ? "Go to Branches" : "Ir a Sucursales"}
+            <Link href="/dashboard/negocio/sucursales" className="font-medium underline underline-offset-4">
+              {en ? "Go to Branches" : "Ir a Sucursales"}
             </Link>
           </p>
         </div>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        {metrics.map((item) => (
-          <article key={item.labelKey} className={`rounded-2xl bg-linear-to-br ${item.tone} p-px shadow-lg`}>
-            <div className="rounded-2xl bg-white/95 p-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{t(item.labelKey)}</p>
-              <p className="mt-2 text-2xl font-black text-[#151138]">{item.value}</p>
-              {"detalle" in item && item.detalle ? <p className="mt-1 text-xs font-medium text-slate-500">{item.detalle}</p> : null}
-            </div>
-          </article>
-        ))}
+      {/* Grilla balanceada 2x3: sin tarjetas huérfanas */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <StatCard label={t("dashboard.business.upcoming")} value={summary.upcomingAppointments} loading={!cargado} />
+        <StatCard label={t("dashboard.business.revenueMonth")} value={`$${summary.monthlyRevenue.toFixed(2)}`} accent loading={!cargado} />
+        <StatCard label={t("dashboard.business.clients")} value={summary.clients} loading={!cargado} />
+        <StatCard label={t("dashboard.business.branches")} value={summary.branches} detail={cargado ? approvedLabel : undefined} loading={!cargado} />
+        <StatCard label={t("dashboard.business.services")} value={summary.services} loading={!cargado} />
+        <StatCard label={t("dashboard.business.stylists")} value={summary.stylists} loading={!cargado} />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <article className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-          <p className="text-sm font-semibold uppercase tracking-wider text-slate-500">{t("dashboard.business.quickActions")}</p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <Link href="/dashboard/negocio/servicios" className="rounded-xl bg-slate-100 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-200">
-              {t("dashboard.business.manageServices")}
-            </Link>
-            <Link href="/dashboard/negocio/estilistas" className="rounded-xl bg-slate-100 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-200">
-              {t("dashboard.business.manageStylists")}
-            </Link>
-            <Link href="/dashboard/negocio/citas" className="rounded-xl bg-slate-100 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-200">
-              {t("dashboard.business.reviewAppointments")}
-            </Link>
-            <Link href="/dashboard/negocio/sucursales" className="rounded-xl bg-slate-100 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-200">
-              {t("dashboard.business.manageBranches")}
-            </Link>
-            <Link href="/dashboard/negocio/configuracion" className="rounded-xl bg-slate-100 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-200">
-              {t("dashboard.business.configureSalon")}
-            </Link>
+      <div className="grid gap-6 lg:grid-cols-[1.35fr_1fr]">
+        <article className="rounded-xl border border-zinc-200/85 bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+          <p className="text-xs font-medium text-zinc-500">{t("dashboard.business.quickActions")}</p>
+          <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+            {quickLinks.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200/80 bg-zinc-50/50 px-3.5 py-3 text-sm font-medium text-zinc-800 transition-colors duration-150 hover:border-zinc-300 hover:bg-zinc-100/70"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Icon className="size-4 text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
+                    {item.label}
+                  </span>
+                  <ArrowRight className="size-3.5 text-zinc-400" strokeWidth={1.5} aria-hidden="true" />
+                </Link>
+              );
+            })}
           </div>
         </article>
 
-        <article className="rounded-3xl border border-slate-200 bg-linear-to-br from-emerald-600 to-teal-700 p-6 text-white shadow-lg">
-          <p className="text-sm font-semibold uppercase tracking-wider opacity-90">{t("dashboard.business.monthlyPerformance")}</p>
-          <h3 className="mt-2 text-2xl font-black">${summary.monthlyRevenue.toFixed(2)}</h3>
-          <p className="mt-2 text-sm opacity-90">{t("dashboard.business.revenue")}</p>
+        <article className="flex flex-col justify-between rounded-xl border border-zinc-800 bg-zinc-900 p-6 text-white">
+          <div>
+            <p className="text-xs font-medium text-zinc-400">{t("dashboard.business.monthlyPerformance")}</p>
+            <p className="mt-3 font-mono text-3xl font-medium tracking-[-0.02em] text-white tabular-nums">
+              ${summary.monthlyRevenue.toFixed(2)} <span className="text-sm text-zinc-400">MXN</span>
+            </p>
+            <p className="mt-2 text-xs leading-5 text-zinc-300">{t("dashboard.business.revenue")}</p>
+          </div>
+          <Link
+            href="/dashboard/negocio/configuracion?seccion=cobros"
+            className="mt-6 inline-flex h-9 w-fit items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-3.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-white/15"
+          >
+            {en ? "Payments and billing" : "Cobros y facturación"}
+            <ArrowRight className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+          </Link>
         </article>
       </div>
 
