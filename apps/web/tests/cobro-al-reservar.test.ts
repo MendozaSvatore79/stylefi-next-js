@@ -70,3 +70,18 @@ describe("selector de forma de pago", () => {
     expect(fuente).toMatch(/if \(!aceptaTarjeta\) \{\s+return \(/);
   });
 });
+
+describe("términos (texto aprobado por Eric el 2026-12-02)", () => {
+  const terminos = leer("app/terms-of-service/page.tsx");
+
+  it("explican el apartado, la regla de 24 horas y el reembolso cuando cancela el negocio", () => {
+    expect(terminos).toContain("Si pagas con tarjeta, se confirma cuando recibimos tu pago.");
+    expect(terminos).toContain("apartamos tu horario 30 minutos");
+    expect(terminos).toContain(
+      "Si pagaste con tarjeta y cancelas con 24 horas o más de anticipación, te devolvemos el importe completo a la misma tarjeta; con menos de 24 horas no hay reembolso.",
+    );
+    expect(terminos).toContain("si la reagenda el negocio, se recorre al nuevo horario.");
+    expect(terminos).toContain("Si el negocio cancela la cita, te devolvemos el importe completo.");
+    expect(terminos).not.toContain("la cita queda confirmada de inmediato y recibes");
+  });
+});

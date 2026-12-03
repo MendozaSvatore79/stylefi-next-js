@@ -54,7 +54,7 @@ describe("textos", () => {
 
   it("los términos solo hablan del monedero para citas pagadas antes con él", () => {
     const terminos = leer("app/terms-of-service/page.tsx");
-    expect(terminos).toContain("Las citas se pagan en el establecimiento.");
+    expect(terminos).toContain("Puedes pagar tu cita en el establecimiento o, si el negocio lo ofrece, con tarjeta al reservar.");
     expect(terminos).toContain("Si se cancela una cita que pagaste antes con tu monedero");
     expect(terminos).not.toContain("Si pagaste con tu monedero y la cita se cancela");
   });
