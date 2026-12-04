@@ -87,7 +87,13 @@ export async function api(ruta: string, init: RequestInit = {}): Promise<Respons
  * con el backend activo se sirven en NEXT_PUBLIC_API_URL + "/files/<id>". Cualquier otra URL (https://…) no cambia.
  */
 export function urlArchivo<T extends string | null | undefined>(url: T): T {
-  if (!BASE || typeof url !== "string" || !url.startsWith("/api/files/")) return url;
+  if (
+    !BASE ||
+    typeof url !== "string" ||
+    (!url.startsWith("/api/files/") && !url.startsWith("/api/support/oracle/attachments/"))
+  ) {
+    return url;
+  }
   return `${BASE}${url.replace(/^\/api/, "")}` as T;
 }
 

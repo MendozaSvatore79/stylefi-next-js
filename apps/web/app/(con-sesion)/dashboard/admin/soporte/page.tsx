@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, PageHeader, SkeletonBlock, StatCard } from "@/components/ui/estado-interfaz";
 import { useToast } from "@/components/toast";
-import { api } from "@/lib/api";
+import { api, urlArchivo } from "@/lib/api";
 import { useLanguage } from "@/lib/language-context";
 
 type SupportTicket = {
@@ -33,11 +33,21 @@ type SupportTicket = {
   last_message_created_at?: string | null;
 };
 
+type SupportAttachment = {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  kind: "image" | "video";
+  url: string;
+};
+
 type SupportMessage = {
   id: string;
   sender_role: "user" | "oracle" | "admin" | "system";
   sender_name: string | null;
   message: string;
+  attachments?: SupportAttachment[];
   created_at: string;
 };
 
@@ -415,6 +425,44 @@ export default function AdminSupportPage() {
                                 : "Usuario"}
                       </p>
                       <p className="whitespace-pre-wrap">{message.message}</p>
+                      {message.attachments && message.attachments.length > 0 ? (
+                        <div className="mt-2 space-y-2">
+                          {message.attachments.map((att) => {
+                            const mediaUrl = urlArchivo(att.url);
+                            return (
+                              <div
+                                key={att.id}
+                                className={`overflow-hidden rounded-lg border ${
+                                  message.sender_role === "user"
+                                    ? "border-white/15 bg-black/25"
+                                    : "border-zinc-200 bg-white"
+                                }`}
+                              >
+                                {att.kind === "image" ? (
+                                  <a href={mediaUrl} target="_blank" rel="noreferrer" className="block">
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                      src={mediaUrl}
+                                      alt={att.name}
+                                      className="max-h-60 w-full object-contain"
+                                    />
+                                  </a>
+                                ) : (
+                                  <video
+                                    src={mediaUrl}
+                                    controls
+                                    preload="metadata"
+                                    className="max-h-64 w-full bg-black"
+                                  />
+                                )}
+                                <p className="truncate px-2 py-1 text-[10px] opacity-75">
+                                  {att.name} ({(att.sizeBytes / (1024 * 1024)).toFixed(1)} MB)
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : null}
                     </div>
                   ))}
                 </div>

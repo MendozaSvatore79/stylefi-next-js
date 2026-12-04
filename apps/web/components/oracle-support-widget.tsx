@@ -1,14 +1,32 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ChangeEvent,
+  type KeyboardEvent,
+} from "react";
 import { usePathname } from "next/navigation";
-import { MessageSquare, Send, X } from "lucide-react";
+import { Film, Image as ImageIcon, Loader2, MessageSquare, Paperclip, RotateCcw, Send, X } from "lucide-react";
 
 import { useToast } from "@/components/toast";
-import { api } from "@/lib/api";
+import { api, urlArchivo, urlDelBackend } from "@/lib/api";
 import { intervaloDeConsulta } from "@/lib/consulta-ticket";
 import { useLanguage } from "@/lib/language-context";
 import { useSesion } from "@/lib/sesion-contexto";
+
+type OracleAttachment = {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  kind: "image" | "video";
+  url: string;
+};
 
 type OracleMessage = {
   id: string;
@@ -16,6 +34,7 @@ type OracleMessage = {
   role: "user" | "oracle" | "admin" | "system";
   name: string | null;
   message: string;
+  attachments?: OracleAttachment[];
   createdAt: string;
 };
 
@@ -26,6 +45,7 @@ type OracleResponse = {
     contact_name: string;
     contact_email: string;
     subject: string;
+    escalated_to_admin?: boolean;
   };
   messages: OracleMessage[];
   oracleReply?: string;
@@ -33,6 +53,10 @@ type OracleResponse = {
   accessKey?: string;
   error?: string;
 };
+
+const MAX_ATTACHMENT_BYTES = 120 * 1024 * 1024;
+const MAX_ATTACHMENTS_PER_MESSAGE = 3;
+const ACCEPTED_TYPES = "image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime";
 
 function routeAllowed(pathname: string) {
   return pathname === "/" || pathname.startsWith("/dashboard/cliente") || pathname.startsWith("/dashboard/negocio");
@@ -49,6 +73,13 @@ function ticketHeaders(extra: Record<string, string> = {}): Record<string, strin
 
 function getLastSeenKey(ticketId: string) {
   return `stylehub-support-last-seen-${ticketId}`;
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function getUnreadSupportMessages(messages: OracleMessage[], lastSeenAt: string | null) {
@@ -80,6 +111,51 @@ function suscribirAlmacen(avisar: () => void) {
   return () => window.removeEventListener("storage", avisar);
 }
 
+type ClerkGlobal = { session?: { getToken: () => Promise<string | null> } | null };
+
+async function uploadSupportAttachment(
+  file: File,
+  onProgress: (percent: number) => void,
+): Promise<OracleAttachment> {
+  const base = urlDelBackend();
+  const endpoint = base ? `${base}/support/oracle/attachments` : "/api/support/oracle/attachments";
+  const clerk = (globalThis as { Clerk?: ClerkGlobal }).Clerk;
+  const token = (await clerk?.session?.getToken()) ?? null;
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", endpoint);
+    if (token) {
+      xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    }
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+    xhr.onload = () => {
+      try {
+        const body = JSON.parse(xhr.responseText || "{}") as {
+          attachment?: OracleAttachment;
+          error?: string;
+        };
+        if (xhr.status >= 200 && xhr.status < 300 && body.attachment) {
+          onProgress(100);
+          resolve(body.attachment);
+          return;
+        }
+        reject(new Error(body.error || "No se pudo subir el archivo."));
+      } catch {
+        reject(new Error("No se pudo subir el archivo."));
+      }
+    };
+    xhr.onerror = () => reject(new Error("Error de conexión al subir el archivo."));
+    const formData = new FormData();
+    formData.append("file", file);
+    xhr.send(formData);
+  });
+}
+
 const INPUT_CLASS =
   "h-9 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition-colors duration-150 focus:border-zinc-900";
 
@@ -101,11 +177,17 @@ export default function OracleSupportWidget() {
   const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [sending, setSending] = useState(false);
-  const [showComposer, setShowComposer] = useState(true);
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [pendingAttachments, setPendingAttachments] = useState<OracleAttachment[]>([]);
+  const [uploadingFileName, setUploadingFileName] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const [ticketStatus, setTicketStatus] = useState<string | null>(null);
+  const [escalated, setEscalated] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previousUnreadCountRef = useRef(0);
   const initialSyncDoneRef = useRef(false);
   const lastRenderedMessageIdRef = useRef<string | null>(null);
@@ -143,6 +225,7 @@ export default function OracleSupportWidget() {
     setTicketId(null);
     setMessages([]);
     setTicketStatus(null);
+    setEscalated(false);
     setUnreadCount(0);
   }, []);
 
@@ -162,6 +245,7 @@ export default function OracleSupportWidget() {
       const nextMessages = payload.messages ?? [];
       setMessages(nextMessages);
       setTicketStatus(payload.ticket?.status ?? null);
+      setEscalated(Boolean(payload.ticket?.escalated_to_admin || payload.ticket?.status === "escalated"));
       const newestMessageId = nextMessages.at(-1)?.id ?? null;
       setLastSyncedAt(new Date());
 
@@ -233,22 +317,21 @@ export default function OracleSupportWidget() {
   }, [open, refreshTicket, ticketId, ticketStatus]);
 
   const canSend = useMemo(() => {
-    if (!input.trim() || sending) return false;
-    if (isAuthenticated) return true;
+    const hasContent = Boolean(input.trim() || pendingAttachments.length > 0);
+    if (!hasContent || sending || uploadingFileName !== null) return false;
+    if (isAuthenticated || ticketId) return true;
     return Boolean(contactName.trim() && contactEmail.trim());
-  }, [contactEmail, contactName, input, isAuthenticated, sending]);
+  }, [contactEmail, contactName, input, isAuthenticated, pendingAttachments.length, sending, ticketId, uploadingFileName]);
 
   useEffect(() => {
     if (!panelOpen) return;
-    const latestMessageId = messages.at(-1)?.id ?? null;
-    if (!latestMessageId || latestMessageId === lastRenderedMessageIdRef.current) return;
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-    lastRenderedMessageIdRef.current = latestMessageId;
-  }, [messages, panelOpen]);
+    lastRenderedMessageIdRef.current = messages.at(-1)?.id ?? null;
+  }, [messages, panelOpen, sending]);
 
   const syncLabel = lastSyncedAt
     ? en
-      ? "Synced"
+      ? "Online"
       : "En línea"
     : ticketId
       ? en
@@ -258,30 +341,98 @@ export default function OracleSupportWidget() {
         ? "Ready"
         : "Disponible";
 
+  const handleFileSelect = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (files.length === 0) return;
+
+    const remainingSlots = MAX_ATTACHMENTS_PER_MESSAGE - pendingAttachments.length;
+    if (remainingSlots <= 0) {
+      showToast({
+        type: "error",
+        title: en ? "Attachment limit" : "Límite de adjuntos",
+        message: en
+          ? `You can attach up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message.`
+          : `Puedes adjuntar hasta ${MAX_ATTACHMENTS_PER_MESSAGE} archivos por mensaje.`,
+      });
+      return;
+    }
+
+    const selected = files.slice(0, remainingSlots);
+    for (const file of selected) {
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        showToast({
+          type: "error",
+          title: en ? "File too large" : "Archivo demasiado grande",
+          message: en
+            ? `"${file.name}" exceeds the 120 MB limit.`
+            : `"${file.name}" supera el límite de 120 MB.`,
+        });
+        continue;
+      }
+
+      if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
+        showToast({
+          type: "error",
+          title: en ? "Unsupported format" : "Formato no permitido",
+          message: en
+            ? "Attach a screenshot (PNG, JPG, WebP, GIF) or screen recording (MP4, WebM, MOV)."
+            : "Adjunta una captura (PNG, JPG, WebP, GIF) o grabación (MP4, WebM, MOV).",
+        });
+        continue;
+      }
+
+      setUploadingFileName(file.name);
+      setUploadProgress(0);
+      try {
+        const uploaded = await uploadSupportAttachment(file, setUploadProgress);
+        setPendingAttachments((current) => [...current, uploaded]);
+      } catch (error) {
+        showToast({
+          type: "error",
+          title: en ? "Upload failed" : "No se pudo subir",
+          message: error instanceof Error ? error.message : en ? "Try again." : "Intenta nuevamente.",
+        });
+      } finally {
+        setUploadingFileName(null);
+        setUploadProgress(0);
+      }
+    }
+  };
+
+  const removePendingAttachment = (id: string) => {
+    setPendingAttachments((current) => current.filter((item) => item.id !== id));
+  };
+
   const sendMessage = async () => {
     if (!canSend) {
       showToast({
         type: "error",
         title: en ? "Missing information" : "Faltan datos",
-        message: isAuthenticated
-          ? en
-            ? "Write your question to continue."
-            : "Escribe tu consulta para continuar."
-          : en
-            ? "Enter your name and email before sending."
-            : "Completa tu nombre y correo antes de enviar.",
+        message:
+          isAuthenticated || ticketId
+            ? en
+              ? "Write your message or attach a screenshot/recording to continue."
+              : "Escribe tu mensaje o adjunta una captura o grabación para continuar."
+            : en
+              ? "Enter your name and email before sending."
+              : "Completa tu nombre y correo antes de enviar.",
       });
       return;
     }
 
+    const messageToSend = input.trim();
+    const attachmentsToSend = [...pendingAttachments];
     setSending(true);
+    setConfirmingReset(false);
     try {
       const response = await api("/api/support/oracle", {
         method: "POST",
         headers: ticketHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           ticketId,
-          message: input,
+          message: messageToSend,
+          attachmentIds: attachmentsToSend.map((a) => a.id),
           subject,
           contactName: isAuthenticated ? undefined : contactName,
           contactEmail: isAuthenticated ? undefined : contactEmail,
@@ -295,6 +446,7 @@ export default function OracleSupportWidget() {
 
       setTicketId(payload.ticket.id);
       setTicketStatus(payload.ticket.status ?? null);
+      setEscalated(Boolean(payload.ticket.escalated_to_admin || payload.ticket.status === "escalated" || payload.needsEscalation));
       if (typeof window !== "undefined") {
         window.localStorage.setItem(supportTicketStorageKey, payload.ticket.id);
         if (payload.accessKey) {
@@ -312,7 +464,7 @@ export default function OracleSupportWidget() {
       lastRenderedMessageIdRef.current = payload.messages?.at(-1)?.id ?? null;
       setLastSyncedAt(new Date());
       setInput("");
-      setShowComposer(false);
+      setPendingAttachments([]);
 
       if (payload.needsEscalation) {
         showToast({
@@ -322,13 +474,11 @@ export default function OracleSupportWidget() {
             ? "A support agent will review your conversation."
             : "Un agente del equipo revisará tu conversación.",
         });
-      } else {
-        showToast({
-          type: "success",
-          title: en ? "AURA replied" : "Respuesta de AURA",
-          message: en ? "Your message has been logged." : "Tu consulta quedó registrada.",
-        });
       }
+
+      requestAnimationFrame(() => {
+        textareaRef.current?.focus();
+      });
     } catch (error) {
       showToast({
         type: "error",
@@ -346,7 +496,7 @@ export default function OracleSupportWidget() {
     void sendMessage();
   };
 
-  const openNewTicket = () => {
+  const resetConversation = () => {
     if (typeof window !== "undefined" && ticketId) {
       window.localStorage.removeItem(supportTicketStorageKey);
       window.localStorage.removeItem(supportTicketKeyStorageKey);
@@ -355,15 +505,24 @@ export default function OracleSupportWidget() {
     setTicketId(null);
     setMessages([]);
     setInput("");
-    setShowComposer(true);
+    setPendingAttachments([]);
+    setConfirmingReset(false);
     setTicketStatus(null);
+    setEscalated(false);
     setUnreadCount(0);
+    setLastSyncedAt(null);
     previousUnreadCountRef.current = 0;
     initialSyncDoneRef.current = false;
     lastRenderedMessageIdRef.current = null;
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+    });
   };
 
   const statusBadge = useMemo(() => {
+    if (ticketStatus === "escalated") {
+      return { label: en ? "Escalated" : "Escalado", tone: "border-amber-200 bg-amber-50 text-amber-800" };
+    }
     if (ticketStatus === "resolved") {
       return { label: en ? "Resolved" : "Resuelto", tone: "border-emerald-200 bg-emerald-50 text-emerald-800" };
     }
@@ -381,12 +540,14 @@ export default function OracleSupportWidget() {
     });
   };
 
+  const hasConversation = Boolean(ticketId || messages.length > 0 || pendingAttachments.length > 0);
+
   if (!isAllowed) return null;
 
   return (
     <div className="fixed bottom-4 right-4 z-50">
       {panelOpen ? (
-        <div className="enter-soft mb-3 flex h-[72vh] max-h-144 w-[calc(100vw-2rem)] max-w-md flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-[0_12px_32px_rgba(24,24,27,0.14)] sm:h-132 sm:w-96">
+        <div className="enter-soft mb-3 flex h-[76vh] max-h-152 w-[calc(100vw-2rem)] max-w-md flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-[0_12px_32px_rgba(24,24,27,0.14)] sm:h-140 sm:w-96">
           <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900 px-4 py-3 text-white">
             <div className="flex items-center gap-2.5">
               <MessageSquare className="size-4 text-amber-400" strokeWidth={1.5} aria-hidden="true" />
@@ -395,25 +556,61 @@ export default function OracleSupportWidget() {
                 <p className="text-[11px] text-zinc-400">{en ? "Support assistant" : "Asistente de soporte"}</p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label={en ? "Close support" : "Cerrar soporte"}
-              className="inline-flex size-8 items-center justify-center rounded-lg text-zinc-300 transition-colors duration-150 hover:bg-white/10 hover:text-white"
-            >
-              <X className="size-4" strokeWidth={1.5} aria-hidden="true" />
-            </button>
+            <div className="flex items-center gap-1">
+              {hasConversation ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmingReset((v) => !v)}
+                  title={en ? "Reset conversation" : "Reiniciar conversación"}
+                  aria-label={en ? "Reset conversation" : "Reiniciar conversación"}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-zinc-300 transition-colors duration-150 hover:bg-white/10 hover:text-white"
+                >
+                  <RotateCcw className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  <span className="hidden sm:inline">{en ? "Reset" : "Reiniciar"}</span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label={en ? "Close support" : "Cerrar soporte"}
+                className="inline-flex size-8 items-center justify-center rounded-lg text-zinc-300 transition-colors duration-150 hover:bg-white/10 hover:text-white"
+              >
+                <X className="size-4" strokeWidth={1.5} aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
+          {confirmingReset ? (
+            <div className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
+              <span>{en ? "Start a new conversation?" : "¿Reiniciar la conversación?"}</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setConfirmingReset(false)}
+                  className="rounded-md border border-amber-300 bg-white px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-100/60"
+                >
+                  {en ? "Cancel" : "Cancelar"}
+                </button>
+                <button
+                  type="button"
+                  onClick={resetConversation}
+                  className="rounded-md bg-zinc-900 px-2 py-1 text-[11px] font-medium text-white hover:bg-zinc-800"
+                >
+                  {en ? "Reset" : "Sí, reiniciar"}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3.5">
-            {!isAuthenticated ? (
+            {!isAuthenticated && messages.length === 0 ? (
               <div className="space-y-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3.5 text-sm">
                 <div>
                   <p className="text-xs font-medium text-zinc-900">{en ? "Before we start" : "Antes de empezar"}</p>
                   <p className="mt-0.5 text-xs leading-5 text-zinc-500">
                     {en
-                      ? "Share your name and email so we can follow up on your ticket."
-                      : "Comparte tu nombre y correo para dar seguimiento a tu ticket."}
+                      ? "Share your name and email so we can follow up if needed."
+                      : "Comparte tu nombre y correo para dar seguimiento si hace falta."}
                   </p>
                 </div>
 
@@ -452,18 +649,18 @@ export default function OracleSupportWidget() {
                   </label>
                 </div>
               </div>
-            ) : (
+            ) : isAuthenticated ? (
               <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2.5 text-xs">
                 <p className="font-medium text-zinc-900">{displayName}</p>
                 <p className="text-zinc-500">{displayEmail}</p>
               </div>
-            )}
+            ) : null}
 
             {messages.length === 0 ? (
               <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50/50 p-3.5 text-xs leading-5 text-zinc-600">
                 {en
-                  ? "Describe your issue. AURA will help first and escalate to our team if needed."
-                  : "Describe tu duda o problema. AURA intentará resolverlo primero y lo escalará al equipo si es necesario."}
+                  ? "Hi! Tell me what happened and we will troubleshoot it together. You can also attach screenshots or screen recordings (up to 120 MB)."
+                  : "¡Hola! Cuéntame qué pasó y lo revisamos paso a paso. También puedes adjuntar capturas o grabaciones de pantalla (hasta 120 MB)."}
               </div>
             ) : (
               messages.map((message) => (
@@ -493,14 +690,60 @@ export default function OracleSupportWidget() {
                             : "Sistema"}
                   </p>
                   <p className="whitespace-pre-wrap">{message.message}</p>
+                  {message.attachments && message.attachments.length > 0 ? (
+                    <div className="mt-2 space-y-2">
+                      {message.attachments.map((att) => {
+                        const mediaUrl = urlArchivo(att.url);
+                        return (
+                          <div
+                            key={att.id}
+                            className={`overflow-hidden rounded-lg border ${
+                              message.role === "user" ? "border-white/15 bg-black/25" : "border-zinc-200 bg-white"
+                            }`}
+                          >
+                            {att.kind === "image" ? (
+                              <a href={mediaUrl} target="_blank" rel="noreferrer" className="block">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={mediaUrl}
+                                  alt={att.name}
+                                  className="max-h-48 w-full object-contain"
+                                />
+                              </a>
+                            ) : (
+                              <video
+                                src={mediaUrl}
+                                controls
+                                preload="metadata"
+                                className="max-h-52 w-full bg-black"
+                              />
+                            )}
+                            <p className="truncate px-2 py-1 text-[10px] opacity-75">
+                              {att.name} · {formatFileSize(att.sizeBytes)}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
                 </div>
               ))
             )}
+
+            {sending ? (
+              <div className="max-w-[75%] rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 py-2.5 text-xs text-zinc-600">
+                <p className="mb-1 font-mono text-[10px] opacity-70">AURA</p>
+                <span className="inline-flex items-center gap-1.5">
+                  <Loader2 className="size-3.5 animate-spin text-zinc-500" aria-hidden="true" />
+                  {en ? "Typing..." : "Escribiendo..."}
+                </span>
+              </div>
+            ) : null}
             <div ref={messagesEndRef} />
           </div>
 
           <div className="border-t border-zinc-200/80 bg-zinc-50/80 p-3.5">
-            <div className="mb-2.5 flex flex-wrap items-center gap-2">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-600">
                 <span className="size-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
                 {syncLabel}
@@ -510,62 +753,114 @@ export default function OracleSupportWidget() {
                   {statusBadge.label}
                 </span>
               ) : null}
-              {ticketId ? <span className="ml-auto font-mono text-[11px] text-zinc-400">#{ticketId.slice(0, 8)}</span> : null}
+              {ticketId && escalated ? (
+                <span className="ml-auto font-mono text-[11px] text-zinc-500">Ticket #{ticketId.slice(0, 8)}</span>
+              ) : null}
             </div>
 
             {ticketStatus === "closed" ? (
               <div className="space-y-2.5">
                 <p className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-600">
-                  {en ? "This ticket is closed. Open a new one if you need more help." : "Este ticket está cerrado. Abre uno nuevo si necesitas ayuda adicional."}
+                  {en ? "This conversation is closed. Start a new one if you need more help." : "Esta conversación está cerrada. Inicia una nueva si necesitas más ayuda."}
                 </p>
                 <button
                   type="button"
-                  onClick={openNewTicket}
+                  onClick={resetConversation}
                   className="inline-flex h-9 items-center justify-center rounded-lg bg-zinc-900 px-3.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-zinc-800"
                 >
-                  {en ? "Start new ticket" : "Abrir nuevo ticket"}
-                </button>
-              </div>
-            ) : !showComposer ? (
-              <div className="space-y-2.5">
-                <p className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-600">
-                  {en ? "Message sent. Open the composer again to add details." : "Mensaje enviado. Abre el editor si deseas agregar más detalles."}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowComposer(true);
-                    setInput("");
-                  }}
-                  className="inline-flex h-9 items-center justify-center rounded-lg bg-zinc-900 px-3.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-zinc-800"
-                >
-                  {en ? "Write another message" : "Escribir otro mensaje"}
+                  {en ? "Start new conversation" : "Iniciar nueva conversación"}
                 </button>
               </div>
             ) : (
               <>
+                {uploadingFileName ? (
+                  <div className="mb-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-[11px] text-zinc-700">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate">
+                        {en ? "Uploading" : "Subiendo"} {uploadingFileName}
+                      </span>
+                      <span className="font-mono">{uploadProgress}%</span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200">
+                      <div
+                        className="h-full bg-zinc-900 transition-all duration-150"
+                        style={{ width: `${uploadProgress}%` }}
+                      />
+                    </div>
+                  </div>
+                ) : null}
+
+                {pendingAttachments.length > 0 ? (
+                  <div className="mb-2 flex flex-wrap gap-1.5">
+                    {pendingAttachments.map((att) => (
+                      <span
+                        key={att.id}
+                        className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] text-zinc-700"
+                      >
+                        {att.kind === "video" ? (
+                          <Film className="size-3 shrink-0 text-zinc-500" aria-hidden="true" />
+                        ) : (
+                          <ImageIcon className="size-3 shrink-0 text-zinc-500" aria-hidden="true" />
+                        )}
+                        <span className="max-w-36 truncate">{att.name}</span>
+                        <span className="text-[10px] text-zinc-400">{formatFileSize(att.sizeBytes)}</span>
+                        <button
+                          type="button"
+                          onClick={() => removePendingAttachment(att.id)}
+                          aria-label={en ? "Remove attachment" : "Quitar adjunto"}
+                          className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+                        >
+                          <X className="size-3" aria-hidden="true" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept={ACCEPTED_TYPES}
+                  multiple
+                  onChange={(event) => void handleFileSelect(event)}
+                  className="hidden"
+                />
+
                 <textarea
+                  ref={textareaRef}
                   maxLength={2000}
                   value={input}
                   onChange={(event) => setInput(event.target.value)}
                   onKeyDown={handleInputKeyDown}
-                  placeholder={en ? "Describe your question..." : "Describe tu consulta..."}
+                  placeholder={en ? "Write your message..." : "Escribe tu mensaje..."}
                   rows={2}
-                  disabled={ticketStatus === "closed"}
+                  disabled={sending}
                   className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition-colors duration-150 focus:border-zinc-900 disabled:bg-zinc-100"
                 />
-                <div className="mt-2.5 flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-zinc-500">
-                    {en ? "Enter to send" : "Enter para enviar"}
-                  </span>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={sending || uploadingFileName !== null || pendingAttachments.length >= MAX_ATTACHMENTS_PER_MESSAGE}
+                      title={en ? "Attach screenshot or recording (max 120 MB)" : "Adjuntar captura o grabación (máx. 120 MB)"}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Paperclip className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      <span>{en ? "Attach" : "Adjuntar"}</span>
+                    </button>
+                    <span className="hidden text-[10px] text-zinc-400 sm:inline">
+                      {en ? "Max 120 MB" : "Máx. 120 MB"}
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => void sendMessage()}
-                    disabled={!canSend || ticketStatus === "closed"}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={!canSend}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Send className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
-                    {sending ? (en ? "Sending..." : "Enviando...") : ticketId ? (en ? "Send" : "Enviar") : en ? "Ask" : "Consultar"}
+                    {sending ? (en ? "Sending..." : "Enviando...") : en ? "Send" : "Enviar"}
                   </button>
                 </div>
               </>
