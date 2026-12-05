@@ -810,7 +810,9 @@ export default function OracleSupportWidget() {
               </div>
             ) : (
               messages.map((message, index) => {
-                const isLatestMessage = index === messages.length - 1;
+                const hasUserReplyAfter = messages.slice(index + 1).some((m) => m.role === "user");
+                const showInteractiveUi =
+                  message.role === "oracle" && Boolean(message.ui) && !hasUserReplyAfter && ticketStatus !== "closed";
                 return (
                 <div
                   key={message.id}
@@ -838,7 +840,7 @@ export default function OracleSupportWidget() {
                             : "Sistema"}
                   </p>
                   <p className="whitespace-pre-wrap">{message.message}</p>
-                  {message.role === "oracle" && message.ui && isLatestMessage && ticketStatus !== "closed" ? (
+                  {showInteractiveUi && message.ui ? (
                     <AuraInteractiveUi
                       ui={message.ui}
                       disabled={sending || uploadingFileName !== null}
