@@ -11,7 +11,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { usePathname } from "next/navigation";
-import { Film, Image as ImageIcon, Loader2, MessageSquare, Paperclip, RotateCcw, Send, X } from "lucide-react";
+import { Check, ChevronRight, Film, Image as ImageIcon, Loader2, MessageSquare, Paperclip, RotateCcw, Send, X } from "lucide-react";
 
 import { useToast } from "@/components/toast";
 import { api, urlArchivo, urlDelBackend } from "@/lib/api";
@@ -28,6 +28,20 @@ type OracleAttachment = {
   url: string;
 };
 
+type OracleUiOption = {
+  label: string;
+  description?: string;
+  value: string;
+};
+
+type OracleUiBlock = {
+  type: "cards" | "dropdown" | "slots" | "confirm";
+  title?: string;
+  placeholder?: string;
+  options?: OracleUiOption[];
+  summary?: Array<{ label: string; value: string }>;
+};
+
 type OracleMessage = {
   id: string;
   ticketId: string;
@@ -35,6 +49,7 @@ type OracleMessage = {
   name: string | null;
   message: string;
   attachments?: OracleAttachment[];
+  ui?: OracleUiBlock;
   createdAt: string;
 };
 
@@ -158,6 +173,127 @@ async function uploadSupportAttachment(
 
 const INPUT_CLASS =
   "h-9 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition-colors duration-150 focus:border-zinc-900";
+
+function AuraInteractiveUi({
+  ui,
+  disabled,
+  en,
+  onSelect,
+}: {
+  ui: OracleUiBlock;
+  disabled: boolean;
+  en: boolean;
+  onSelect: (value: string) => void;
+}) {
+  const [selectedDropdown, setSelectedDropdown] = useState("");
+  const options = ui.options ?? [];
+
+  return (
+    <div className="mt-2.5 space-y-2 border-t border-zinc-200/80 pt-2.5">
+      {ui.title ? <p className="text-[11px] font-semibold text-zinc-900">{ui.title}</p> : null}
+
+      {ui.summary && ui.summary.length > 0 ? (
+        <div className="divide-y divide-zinc-200/70 rounded-lg border border-zinc-200 bg-white">
+          {ui.summary.map((row, idx) => (
+            <div key={`${row.label}-${idx}`} className="flex items-start justify-between gap-3 px-2.5 py-1.5 text-[11px]">
+              <span className="text-zinc-500">{row.label}</span>
+              <span className="text-right font-medium text-zinc-900">{row.value}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {ui.type === "dropdown" && options.length > 0 ? (
+        <div className="flex flex-col gap-1.5">
+          <select
+            value={selectedDropdown}
+            onChange={(event) => setSelectedDropdown(event.target.value)}
+            disabled={disabled}
+            className="h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs text-zinc-900 outline-none focus:border-zinc-900 disabled:opacity-50"
+          >
+            <option value="">{ui.placeholder || (en ? "Select an option..." : "Selecciona una opción...")}</option>
+            {options.map((opt, idx) => (
+              <option key={`${opt.value}-${idx}`} value={opt.value}>
+                {opt.description ? `${opt.label} — ${opt.description}` : opt.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={disabled || !selectedDropdown}
+            onClick={() => {
+              if (!selectedDropdown) return;
+              onSelect(selectedDropdown);
+              setSelectedDropdown("");
+            }}
+            className="inline-flex h-8 items-center justify-center rounded-lg bg-zinc-900 px-3 text-xs font-medium text-white transition-colors duration-150 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {en ? "Select" : "Seleccionar"}
+          </button>
+        </div>
+      ) : null}
+
+      {ui.type === "slots" && options.length > 0 ? (
+        <div className="grid grid-cols-3 gap-1.5">
+          {options.map((opt, idx) => (
+            <button
+              key={`${opt.value}-${idx}`}
+              type="button"
+              disabled={disabled}
+              onClick={() => onSelect(opt.value)}
+              className="rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-center font-mono text-[11px] font-medium text-zinc-900 transition-colors duration-150 hover:border-zinc-900 hover:bg-zinc-900 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {ui.type === "confirm" && options.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5 pt-0.5">
+          {options.map((opt, idx) => (
+            <button
+              key={`${opt.value}-${idx}`}
+              type="button"
+              disabled={disabled}
+              onClick={() => onSelect(opt.value)}
+              className={`inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
+                idx === 0
+                  ? "bg-zinc-900 text-white hover:bg-zinc-800"
+                  : "border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100"
+              }`}
+            >
+              {idx === 0 ? <Check className="size-3.5" aria-hidden="true" /> : null}
+              <span>{opt.label}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {ui.type === "cards" && options.length > 0 ? (
+        <div className="space-y-1.5">
+          {options.map((opt, idx) => (
+            <button
+              key={`${opt.value}-${idx}`}
+              type="button"
+              disabled={disabled}
+              onClick={() => onSelect(opt.value)}
+              className="flex w-full items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-left transition-colors duration-150 hover:border-zinc-900 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-xs font-medium text-zinc-900">{opt.label}</p>
+                {opt.description ? (
+                  <p className="mt-0.5 truncate text-[11px] text-zinc-500">{opt.description}</p>
+                ) : null}
+              </div>
+              <ChevronRight className="size-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 export default function OracleSupportWidget() {
   const pathname = usePathname();
@@ -404,8 +540,18 @@ export default function OracleSupportWidget() {
     setPendingAttachments((current) => current.filter((item) => item.id !== id));
   };
 
-  const sendMessage = async () => {
-    if (!canSend) {
+  const sendMessage = async (overrideMessage?: string) => {
+    const isOverride = typeof overrideMessage === "string";
+    const messageToSend = (isOverride ? overrideMessage : input).trim();
+    const attachmentsToSend = isOverride ? [] : [...pendingAttachments];
+    const hasContact = isAuthenticated || Boolean(ticketId) || Boolean(contactName.trim() && contactEmail.trim());
+    const allowedToSend =
+      Boolean(messageToSend || attachmentsToSend.length > 0) &&
+      !sending &&
+      uploadingFileName === null &&
+      hasContact;
+
+    if (!allowedToSend) {
       showToast({
         type: "error",
         title: en ? "Missing information" : "Faltan datos",
@@ -421,8 +567,6 @@ export default function OracleSupportWidget() {
       return;
     }
 
-    const messageToSend = input.trim();
-    const attachmentsToSend = [...pendingAttachments];
     setSending(true);
     setConfirmingReset(false);
     try {
@@ -463,8 +607,10 @@ export default function OracleSupportWidget() {
       initialSyncDoneRef.current = true;
       lastRenderedMessageIdRef.current = payload.messages?.at(-1)?.id ?? null;
       setLastSyncedAt(new Date());
-      setInput("");
-      setPendingAttachments([]);
+      if (!isOverride) {
+        setInput("");
+        setPendingAttachments([]);
+      }
 
       if (payload.needsEscalation) {
         showToast({
@@ -663,10 +809,12 @@ export default function OracleSupportWidget() {
                   : "¡Hola! Cuéntame qué pasó y lo revisamos paso a paso. También puedes adjuntar capturas o grabaciones de pantalla (hasta 120 MB)."}
               </div>
             ) : (
-              messages.map((message) => (
+              messages.map((message, index) => {
+                const isLatestMessage = index === messages.length - 1;
+                return (
                 <div
                   key={message.id}
-                  className={`max-w-[88%] rounded-xl px-3.5 py-2.5 text-xs leading-5 ${
+                  className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-xs leading-5 ${
                     message.role === "user"
                       ? "ml-auto bg-zinc-900 text-white"
                       : message.role === "admin"
@@ -690,6 +838,14 @@ export default function OracleSupportWidget() {
                             : "Sistema"}
                   </p>
                   <p className="whitespace-pre-wrap">{message.message}</p>
+                  {message.role === "oracle" && message.ui && isLatestMessage && ticketStatus !== "closed" ? (
+                    <AuraInteractiveUi
+                      ui={message.ui}
+                      disabled={sending || uploadingFileName !== null}
+                      en={en}
+                      onSelect={(value) => void sendMessage(value)}
+                    />
+                  ) : null}
                   {message.attachments && message.attachments.length > 0 ? (
                     <div className="mt-2 space-y-2">
                       {message.attachments.map((att) => {
@@ -727,7 +883,8 @@ export default function OracleSupportWidget() {
                     </div>
                   ) : null}
                 </div>
-              ))
+                );
+              })
             )}
 
             {sending ? (
