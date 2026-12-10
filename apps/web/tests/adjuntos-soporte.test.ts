@@ -21,7 +21,10 @@ describe("adjuntos del widget de soporte", () => {
     const subir = fuente.slice(fuente.indexOf("async function uploadSupportAttachment("));
     const cuerpo = subir.slice(0, subir.indexOf("\n}\n"));
     expect(cuerpo).toContain("ticketId: string | null");
-    expect(cuerpo).toContain("?ticketId=${encodeURIComponent(ticketId)}");
+    expect(cuerpo).toContain("const endpoint = ticketId ? `${ruta}?ticketId=${encodeURIComponent(ticketId)}` : ruta;");
+    // La petición usa esa URL (con el ticket), no la ruta sin él
+    expect(cuerpo).toContain('xhr.open("POST", endpoint);');
+    expect(cuerpo).not.toContain('xhr.open("POST", ruta)');
     expect(cuerpo).toMatch(/for \(const \[nombre, valor\] of Object\.entries\(ticketHeaders\(\)\)\)/);
     expect(fuente).toContain("uploadSupportAttachment(file, setUploadProgress, isAuthenticated ? null : ticketId)");
   });
