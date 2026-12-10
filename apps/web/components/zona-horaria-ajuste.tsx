@@ -27,24 +27,23 @@ const T = {
 export default function ZonaHorariaAjuste() {
   const { language } = useLanguage();
   const { showToast } = useToast();
-  const { data } = useSesion();
-  const guardadaEnSesion = data?.user.timeZone;
-  // Lo que eligió en esta pantalla; mientras no elija, la de la sesión
-  const [elegida, setElegida] = useState<ZonaDeMexico | null>(null);
-  const [guardando, setGuardando] = useState(false);
-  const zona: ZonaDeMexico = elegida ?? (zonaValida(guardadaEnSesion) ? guardadaEnSesion : ZONA_POR_OMISION);
+  const { data, cambiarZonaHoraria } = useSesion();
+  // La guardada en la cuenta (null si aún no tiene); la sesión se actualiza al guardar, así sobrevive a navegar
+  const guardada = zonaValida(data?.user.timeZone) ? data.user.timeZone : null;
+  // Mientras se guarda, el selector muestra la elegida; si falla, vuelve sola a la guardada
+  const [enCurso, setEnCurso] = useState<ZonaDeMexico | null>(null);
+  const zona: ZonaDeMexico = enCurso ?? guardada ?? ZONA_POR_OMISION;
 
   const cambiar = async (nueva: string) => {
-    if (!zonaValida(nueva) || nueva === zona) return;
-    const anterior = elegida;
-    setElegida(nueva);
-    setGuardando(true);
-    const ok = await guardarZonaHoraria(nueva);
-    setGuardando(false);
-    if (ok) {
-      showToast({ type: "success", title: T.guardada[language], message: ZONAS_DE_MEXICO.find((z) => z.id === nueva)?.[language] ?? nueva });
+    // Se compara con la guardada, no con la mostrada: elegir el centro en una cuenta sin zona también se guarda
+    if (!zonaValida(nueva) || nueva === guardada) return;
+    setEnCurso(nueva);
+    const resultado = await guardarZonaHoraria(nueva);
+    if (resultado) cambiarZonaHoraria?.(resultado);
+    setEnCurso(null);
+    if (resultado) {
+      showToast({ type: "success", title: T.guardada[language], message: ZONAS_DE_MEXICO.find((z) => z.id === resultado)?.[language] ?? resultado });
     } else {
-      setElegida(anterior);
       showToast({ type: "error", title: T.errorTitulo[language], message: T.errorMensaje[language] });
     }
   };
@@ -58,7 +57,7 @@ export default function ZonaHorariaAjuste() {
       <select
         id="ajustes-zona-horaria"
         value={zona}
-        disabled={guardando}
+        disabled={enCurso !== null}
         aria-describedby="ajustes-zona-horaria-nota"
         onChange={(e) => void cambiar(e.target.value)}
         className="mt-2 h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 outline-none transition-colors duration-150 focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 disabled:cursor-not-allowed disabled:opacity-60"

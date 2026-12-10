@@ -6,10 +6,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const llamadas: Array<{ ruta: string; init?: RequestInit }> = [];
 let respuestaOk = true;
+// Lo que el backend responde que quedó guardado (con soloSiVacia puede ser otra, la que la persona ya tenía)
+let guardadaEnElBackend: string | null = null;
 vi.mock("@/lib/api", () => ({
   api: async (ruta: string, init?: RequestInit) => {
     llamadas.push({ ruta, init });
-    return { ok: respuestaOk } as Response;
+    const pedida = JSON.parse(String(init?.body ?? "{}")) as { timeZone?: string };
+    return {
+      ok: respuestaOk,
+      json: async () => ({ timeZone: guardadaEnElBackend ?? pedida.timeZone }),
+    } as Response;
   },
 }));
 
@@ -22,6 +28,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   llamadas.length = 0;
   respuestaOk = true;
+  guardadaEnElBackend = null;
 });
 
 const navegadorEn = (zona: string) =>
@@ -60,15 +67,24 @@ describe("lista y detección", () => {
     expect(zonaDelNavegador()).toBeNull();
   });
 
-  it("guardarZonaHoraria: PUT /api/cuenta/zona-horaria con { timeZone }; false si el backend falla", async () => {
-    expect(await guardarZonaHoraria("America/Tijuana")).toBe(true);
+  it("guardarZonaHoraria: PUT /api/cuenta/zona-horaria con { timeZone } y devuelve la guardada; null si falla", async () => {
+    expect(await guardarZonaHoraria("America/Tijuana")).toBe("America/Tijuana");
     expect(llamadas).toHaveLength(1);
     expect(llamadas[0].ruta).toBe("/api/cuenta/zona-horaria");
     expect(llamadas[0].init?.method).toBe("PUT");
     expect(JSON.parse(String(llamadas[0].init?.body))).toEqual({ timeZone: "America/Tijuana" });
 
     respuestaOk = false;
-    expect(await guardarZonaHoraria("America/Cancun")).toBe(false);
+    expect(await guardarZonaHoraria("America/Cancun")).toBeNull();
+  });
+
+  it("con soloSiVacia lo manda al backend y devuelve la que quedó (la de la persona si ya tenía una)", async () => {
+    guardadaEnElBackend = "America/Hermosillo";
+    expect(await guardarZonaHoraria("America/Cancun", { soloSiVacia: true })).toBe("America/Hermosillo");
+    expect(JSON.parse(String(llamadas[0].init?.body))).toEqual({ timeZone: "America/Cancun", soloSiVacia: true });
+    // Una respuesta fuera de la lista no se acepta
+    guardadaEnElBackend = "Europe/Madrid";
+    expect(await guardarZonaHoraria("America/Cancun")).toBeNull();
   });
 });
 
@@ -83,8 +99,12 @@ describe("pantallas (guardia sobre el código)", () => {
     expect(ajuste).toContain('htmlFor="ajustes-zona-horaria"');
     expect(ajuste).toContain('id="ajustes-zona-horaria"');
     expect(ajuste).toContain("await guardarZonaHoraria(nueva)");
-    // Si falla, vuelve a la anterior y avisa
-    expect(ajuste).toContain("setElegida(anterior)");
+    // Se compara con la guardada (no con la mostrada): elegir el centro en una cuenta sin zona también se guarda
+    expect(ajuste).toContain("nueva === guardada) return;");
+    expect(ajuste).not.toContain("nueva === zona");
+    // Al guardar, la sesión se actualiza (sobrevive a navegar); si falla, el selector vuelve a la guardada y avisa
+    expect(ajuste).toContain("if (resultado) cambiarZonaHoraria?.(resultado);");
+    expect(ajuste).toContain("const zona: ZonaDeMexico = enCurso ?? guardada ?? ZONA_POR_OMISION;");
     expect(ajuste).toMatch(/showToast\(\{ type: "error"/);
   });
 
@@ -101,6 +121,10 @@ describe("pantallas (guardia sobre el código)", () => {
     expect(sesion).toContain("pedida.data.user.timeZone === null ? pedida.userId : null");
     const efecto = sesion.slice(sesion.indexOf("if (!sinZona) return;"));
     expect(efecto.indexOf("const zona = zonaDelNavegador();")).toBeGreaterThan(-1);
-    expect(efecto.indexOf("if (!zona) return;")).toBeLessThan(efecto.indexOf("guardarZonaHoraria(zona)"));
+    expect(efecto.indexOf("if (!zona) return;")).toBeLessThan(efecto.indexOf("guardarZonaHoraria(zona"));
+    // La detección nunca pisa una zona elegida: va con soloSiVacia y la sesión toma la que respondió el backend
+    expect(efecto).toContain("guardarZonaHoraria(zona, { soloSiVacia: true })");
+    expect(efecto).toContain("if (guardada && vigente) cambiarZonaHoraria(guardada);");
+    expect(sesion).toMatch(/status: "authenticated",\n\s+cambiarZonaHoraria,/);
   });
 });

@@ -1,4 +1,4 @@
-import { zonaDetectada, type ZonaDeMexico } from "@stylefi/shared";
+import { zonaDetectada, zonaValida, type ZonaDeMexico } from "@stylefi/shared";
 
 import { api } from "@/lib/api";
 
@@ -14,16 +14,25 @@ export function zonaDelNavegador(): ZonaDeMexico | null {
   }
 }
 
-/** Guarda la zona de la cuenta en el backend (PUT /cuenta/zona-horaria). true si se guardó. */
-export async function guardarZonaHoraria(zona: ZonaDeMexico): Promise<boolean> {
+/**
+ * Guarda la zona de la cuenta (PUT /cuenta/zona-horaria) y devuelve la que quedó guardada, o null si falló. Con
+ * `soloSiVacia` (la detección automática) el backend no pisa una zona que la persona ya eligió: entonces devuelve
+ * esa, no la detectada.
+ */
+export async function guardarZonaHoraria(
+  zona: ZonaDeMexico,
+  opciones: { soloSiVacia?: boolean } = {},
+): Promise<ZonaDeMexico | null> {
   try {
     const respuesta = await api("/api/cuenta/zona-horaria", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ timeZone: zona }),
+      body: JSON.stringify(opciones.soloSiVacia ? { timeZone: zona, soloSiVacia: true } : { timeZone: zona }),
     });
-    return respuesta.ok;
+    if (!respuesta.ok) return null;
+    const datos = (await respuesta.json()) as { timeZone?: unknown };
+    return zonaValida(datos.timeZone) ? datos.timeZone : null;
   } catch {
-    return false;
+    return null;
   }
 }
