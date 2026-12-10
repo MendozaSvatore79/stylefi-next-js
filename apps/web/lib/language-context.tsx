@@ -229,10 +229,8 @@ const translations: Record<Language, Record<string, string>> = {
     "settings.security": "Seguridad",
     "settings.security.desc": "Acceso y contraseña",
     "general.language": "Idioma preferido",
-    "general.timezone": "Zona horaria",
     "general.language.es": "Español",
     "general.language.en": "English",
-    "general.timezone.mx": "América/México (UTC-6)",
     "security.title": "Acceso y seguridad",
     "security.description": "Administra tu contraseña, métodos de acceso y opciones de eliminación de cuenta.",
     // Business pages
@@ -516,10 +514,8 @@ const translations: Record<Language, Record<string, string>> = {
     "settings.security": "Security",
     "settings.security.desc": "Access and password",
     "general.language": "Preferred language",
-    "general.timezone": "Timezone",
     "general.language.es": "Español",
     "general.language.en": "English",
-    "general.timezone.mx": "America/Mexico (UTC-6)",
     "security.title": "Access and Security",
     "security.description": "Manage your password, access methods, and account deletion options.",
     // Payments page

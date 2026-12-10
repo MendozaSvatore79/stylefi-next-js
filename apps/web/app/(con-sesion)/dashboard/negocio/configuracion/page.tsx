@@ -9,6 +9,7 @@ import Campo from "@/components/campo";
 import CobrosConTarjeta from "@/components/cobros-con-tarjeta";
 import { PageHeader, SkeletonBlock } from "@/components/ui/estado-interfaz";
 import { useToast } from "@/components/toast";
+import ZonaHorariaAjuste from "@/components/zona-horaria-ajuste";
 import { api } from "@/lib/api";
 import { regresoDeStripe } from "@/lib/cobros-con-tarjeta";
 import { useLanguage } from "@/lib/language-context";
@@ -306,6 +307,8 @@ export default function NegocioConfiguracionPage({
               <ArrowRight className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
             </Link>
           </div>
+
+          <ZonaHorariaAjuste />
 
           <form className="space-y-5" onSubmit={handleSubmit}>
             <div className="space-y-4 rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-5">

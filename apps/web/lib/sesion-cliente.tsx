@@ -6,6 +6,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import { api } from "@/lib/api";
 import type { Sesion } from "@/lib/sesion";
 import { ContextoSesion, type ValorSesion } from "@/lib/sesion-contexto";
+import { guardarZonaHoraria, zonaDelNavegador } from "@/lib/zona-horaria";
 
 export { useSesion } from "@/lib/sesion-contexto";
 
@@ -35,6 +36,29 @@ export function SesionProvider({ children }: { children: ReactNode }) {
       vigente = false;
     };
   }, [userId]);
+
+  // La primera vez (cuenta sin zona), se guarda la que detecta el navegador si está en la lista de México. Una sola
+  // vez por usuario de Clerk; si el navegador da otra zona (fronteriza u otro país), la persona la elige en Ajustes.
+  const sinZona = pedida?.data && pedida.data.user.timeZone === null ? pedida.userId : null;
+  useEffect(() => {
+    if (!sinZona) return;
+    const zona = zonaDelNavegador();
+    if (!zona) return;
+    let vigente = true;
+    void guardarZonaHoraria(zona).then(
+      (ok) =>
+        ok &&
+        vigente &&
+        setPedida((actual) =>
+          actual?.userId === sinZona && actual.data
+            ? { ...actual, data: { user: { ...actual.data.user, timeZone: zona } } }
+            : actual,
+        ),
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [sinZona]);
 
   const imagenClerk = usuarioClerk?.imageUrl ?? null;
   const conGoogle = usuarioClerk?.externalAccounts.some((c) => c.provider.includes("google")) ?? false;

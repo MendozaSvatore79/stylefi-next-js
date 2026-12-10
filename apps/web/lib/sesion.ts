@@ -12,6 +12,8 @@ export type Sesion = {
     accountType: "cliente" | "negocio" | "admin";
     email: string;
     name: string | null;
+    /** Zona horaria IANA de la cuenta; null mientras no tenga una (el navegador guarda la que detecta). */
+    timeZone?: string | null;
     image: string | null;
     authProvider: "google" | "credentials";
   };

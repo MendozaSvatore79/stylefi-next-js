@@ -1,0 +1,77 @@
+"use client";
+
+import { useState } from "react";
+import { Clock } from "lucide-react";
+import { ZONA_POR_OMISION, ZONAS_DE_MEXICO, zonaValida, type ZonaDeMexico } from "@stylefi/shared";
+
+import { useToast } from "@/components/toast";
+import { useLanguage } from "@/lib/language-context";
+import { useSesion } from "@/lib/sesion-contexto";
+import { guardarZonaHoraria } from "@/lib/zona-horaria";
+
+const T = {
+  etiqueta: { es: "Zona horaria", en: "Timezone" },
+  nota: {
+    es: "Las citas se agendan en la hora de la sucursal. Tu zona se usará para mostrarte tu hora cuando la sucursal esté en otra.",
+    en: "Appointments are booked in the branch's local time. Your timezone will be used to show you your own time when the branch is in a different one.",
+  },
+  guardada: { es: "Zona horaria guardada", en: "Timezone saved" },
+  errorTitulo: { es: "No se pudo guardar", en: "Could not save" },
+  errorMensaje: { es: "Intenta de nuevo en unos minutos.", en: "Please try again in a few minutes." },
+};
+
+/**
+ * Zona horaria de la cuenta en Configuración (cliente y negocio; decisión de producto, 2026-12-10). Muestra la que
+ * tiene guardada (o la del centro si aún no tiene) y la guarda al elegir otra de la lista de México.
+ */
+export default function ZonaHorariaAjuste() {
+  const { language } = useLanguage();
+  const { showToast } = useToast();
+  const { data } = useSesion();
+  const guardadaEnSesion = data?.user.timeZone;
+  // Lo que eligió en esta pantalla; mientras no elija, la de la sesión
+  const [elegida, setElegida] = useState<ZonaDeMexico | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const zona: ZonaDeMexico = elegida ?? (zonaValida(guardadaEnSesion) ? guardadaEnSesion : ZONA_POR_OMISION);
+
+  const cambiar = async (nueva: string) => {
+    if (!zonaValida(nueva) || nueva === zona) return;
+    const anterior = elegida;
+    setElegida(nueva);
+    setGuardando(true);
+    const ok = await guardarZonaHoraria(nueva);
+    setGuardando(false);
+    if (ok) {
+      showToast({ type: "success", title: T.guardada[language], message: ZONAS_DE_MEXICO.find((z) => z.id === nueva)?.[language] ?? nueva });
+    } else {
+      setElegida(anterior);
+      showToast({ type: "error", title: T.errorTitulo[language], message: T.errorMensaje[language] });
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-4">
+      <label htmlFor="ajustes-zona-horaria" className="flex items-center gap-2 text-xs font-medium text-zinc-600">
+        <Clock className="size-3.5 text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
+        {T.etiqueta[language]}
+      </label>
+      <select
+        id="ajustes-zona-horaria"
+        value={zona}
+        disabled={guardando}
+        aria-describedby="ajustes-zona-horaria-nota"
+        onChange={(e) => void cambiar(e.target.value)}
+        className="mt-2 h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 outline-none transition-colors duration-150 focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {ZONAS_DE_MEXICO.map((z) => (
+          <option key={z.id} value={z.id}>
+            {z[language]}
+          </option>
+        ))}
+      </select>
+      <p id="ajustes-zona-horaria-nota" className="mt-1.5 text-xs leading-5 text-zinc-500">
+        {T.nota[language]}
+      </p>
+    </div>
+  );
+}
