@@ -2,3 +2,4 @@
 // backend (synova-backend) las necesitará al mover el motor de reservas (fase 2).
 export * from "./availability.js";
 export * from "./estado-cita.js";
+export * from "./zonas.js";
