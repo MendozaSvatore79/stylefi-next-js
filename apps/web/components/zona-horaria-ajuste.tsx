@@ -27,7 +27,9 @@ const T = {
 export default function ZonaHorariaAjuste() {
   const { language } = useLanguage();
   const { showToast } = useToast();
-  const { data, cambiarZonaHoraria } = useSesion();
+  const { data, status, cambiarZonaHoraria } = useSesion();
+  // Hasta que la sesión cargue no se sabe cuál tiene guardada: el selector espera desactivado
+  const cargando = status !== "authenticated";
   // La guardada en la cuenta (null si aún no tiene); la sesión se actualiza al guardar, así sobrevive a navegar
   const guardada = zonaValida(data?.user.timeZone) ? data.user.timeZone : null;
   // Mientras se guarda, el selector muestra la elegida; si falla, vuelve sola a la guardada
@@ -36,7 +38,7 @@ export default function ZonaHorariaAjuste() {
 
   const cambiar = async (nueva: string) => {
     // Se compara con la guardada, no con la mostrada: elegir el centro en una cuenta sin zona también se guarda
-    if (!zonaValida(nueva) || nueva === guardada) return;
+    if (cargando || !zonaValida(nueva) || nueva === guardada) return;
     setEnCurso(nueva);
     const resultado = await guardarZonaHoraria(nueva);
     if (resultado) cambiarZonaHoraria?.(resultado);
@@ -57,7 +59,8 @@ export default function ZonaHorariaAjuste() {
       <select
         id="ajustes-zona-horaria"
         value={zona}
-        disabled={enCurso !== null}
+        disabled={cargando || enCurso !== null}
+        aria-busy={cargando || enCurso !== null}
         aria-describedby="ajustes-zona-horaria-nota"
         onChange={(e) => void cambiar(e.target.value)}
         className="mt-2 h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 outline-none transition-colors duration-150 focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 disabled:cursor-not-allowed disabled:opacity-60"

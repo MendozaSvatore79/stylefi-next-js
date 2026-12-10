@@ -46,6 +46,11 @@ describe("lista y detección", () => {
       "America/Tijuana",
     ]);
     expect(zonaDetectada("America/Monterrey")).toBe("America/Mexico_City");
+    // Bahía de Banderas (Nayarit) usa la hora del centro: la etiqueta del Pacífico lo aclara
+    expect(zonaDetectada("America/Bahia_Banderas")).toBe("America/Mexico_City");
+    const pacifico = ZONAS_DE_MEXICO.find((z) => z.id === "America/Mazatlan");
+    expect(pacifico?.es).toContain("salvo Bahía de Banderas");
+    expect(pacifico?.en).toContain("except Bahía de Banderas");
   });
 
   it("zonaDelNavegador: la de la lista o su equivalente; null para fronterizas, otros países o si falla", () => {
@@ -106,6 +111,10 @@ describe("pantallas (guardia sobre el código)", () => {
     expect(ajuste).toContain("if (resultado) cambiarZonaHoraria?.(resultado);");
     expect(ajuste).toContain("const zona: ZonaDeMexico = enCurso ?? guardada ?? ZONA_POR_OMISION;");
     expect(ajuste).toMatch(/showToast\(\{ type: "error"/);
+    // Mientras carga la sesión no se muestra ni se guarda una zona que puede no ser la suya
+    expect(ajuste).toContain('const cargando = status !== "authenticated";');
+    expect(ajuste).toContain("disabled={cargando || enCurso !== null}");
+    expect(ajuste).toContain("if (cargando || !zonaValida(nueva)");
   });
 
   it("Configuración del cliente y del negocio muestran el selector; ya no hay zona fija UTC-6", () => {

@@ -17,8 +17,8 @@ export const ZONAS_DE_MEXICO = [
   },
   {
     id: "America/Mazatlan",
-    es: "Pacífico (Sinaloa, Nayarit, Baja California Sur)",
-    en: "Pacific (Sinaloa, Nayarit, Baja California Sur)",
+    es: "Pacífico (Sinaloa, Nayarit salvo Bahía de Banderas, Baja California Sur)",
+    en: "Pacific (Sinaloa, Nayarit except Bahía de Banderas, Baja California Sur)",
   },
   {
     id: "America/Hermosillo",
