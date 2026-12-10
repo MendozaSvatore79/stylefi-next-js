@@ -69,7 +69,8 @@ type OracleResponse = {
   error?: string;
 };
 
-const MAX_ATTACHMENT_BYTES = 120 * 1024 * 1024;
+// Igual que el backend (MAX_ADJUNTO_BYTES); nginx en producción acepta hasta 26 MB en esta ruta
+const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 const MAX_ATTACHMENTS_PER_MESSAGE = 3;
 const ACCEPTED_TYPES = "image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime";
 
@@ -128,12 +129,18 @@ function suscribirAlmacen(avisar: () => void) {
 
 type ClerkGlobal = { session?: { getToken: () => Promise<string | null> } | null };
 
+/**
+ * Sube un adjunto. Con sesión basta el token; sin cuenta, el backend exige el ticket propio (`ticketId` y su código
+ * en X-Ticket-Key), así que un visitante solo adjunta después de su primer mensaje.
+ */
 async function uploadSupportAttachment(
   file: File,
   onProgress: (percent: number) => void,
+  ticketId: string | null,
 ): Promise<OracleAttachment> {
   const base = urlDelBackend();
-  const endpoint = base ? `${base}/support/oracle/attachments` : "/api/support/oracle/attachments";
+  const ruta = base ? `${base}/support/oracle/attachments` : "/api/support/oracle/attachments";
+  const endpoint = ticketId ? `${ruta}?ticketId=${encodeURIComponent(ticketId)}` : ruta;
   const clerk = (globalThis as { Clerk?: ClerkGlobal }).Clerk;
   const token = (await clerk?.session?.getToken()) ?? null;
 
@@ -142,6 +149,9 @@ async function uploadSupportAttachment(
     xhr.open("POST", endpoint);
     if (token) {
       xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    }
+    for (const [nombre, valor] of Object.entries(ticketHeaders())) {
+      xhr.setRequestHeader(nombre, valor);
     }
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) {
@@ -336,6 +346,8 @@ export default function OracleSupportWidget() {
   const isAuthenticated = status === "authenticated";
   const ticketDeUnaCuenta = status === "unauthenticated" && ticketElegido === undefined && ticketGuardado !== null && !llaveGuardada;
   const ticketId = ticketElegido === undefined ? (ticketDeUnaCuenta ? null : ticketGuardado) : ticketElegido;
+  // Sin cuenta solo se adjunta dentro del ticket propio (decisión de Eric, 2026-12-08): después del primer mensaje
+  const puedeAdjuntar = isAuthenticated || Boolean(ticketId && llaveGuardada);
   const displayName = session?.user?.name || session?.user?.email || (en ? "User" : "Usuario");
   const displayEmail = session?.user?.email || "";
 
@@ -501,8 +513,8 @@ export default function OracleSupportWidget() {
           type: "error",
           title: en ? "File too large" : "Archivo demasiado grande",
           message: en
-            ? `"${file.name}" exceeds the 120 MB limit.`
-            : `"${file.name}" supera el límite de 120 MB.`,
+            ? `"${file.name}" exceeds the 25 MB limit.`
+            : `"${file.name}" supera el límite de 25 MB.`,
         });
         continue;
       }
@@ -521,7 +533,7 @@ export default function OracleSupportWidget() {
       setUploadingFileName(file.name);
       setUploadProgress(0);
       try {
-        const uploaded = await uploadSupportAttachment(file, setUploadProgress);
+        const uploaded = await uploadSupportAttachment(file, setUploadProgress, isAuthenticated ? null : ticketId);
         setPendingAttachments((current) => [...current, uploaded]);
       } catch (error) {
         showToast({
@@ -805,8 +817,12 @@ export default function OracleSupportWidget() {
             {messages.length === 0 ? (
               <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50/50 p-3.5 text-xs leading-5 text-zinc-600">
                 {en
-                  ? "Hi! Tell me what happened and we will troubleshoot it together. You can also attach screenshots or screen recordings (up to 120 MB)."
-                  : "¡Hola! Cuéntame qué pasó y lo revisamos paso a paso. También puedes adjuntar capturas o grabaciones de pantalla (hasta 120 MB)."}
+                  ? puedeAdjuntar
+                    ? "Hi! Tell me what happened and we will troubleshoot it together. You can also attach screenshots or screen recordings (up to 25 MB)."
+                    : "Hi! Tell me what happened and we will troubleshoot it together. After your first message you can attach screenshots or screen recordings (up to 25 MB)."
+                  : puedeAdjuntar
+                    ? "¡Hola! Cuéntame qué pasó y lo revisamos paso a paso. También puedes adjuntar capturas o grabaciones de pantalla (hasta 25 MB)."
+                    : "¡Hola! Cuéntame qué pasó y lo revisamos paso a paso. Después de tu primer mensaje podrás adjuntar capturas o grabaciones de pantalla (hasta 25 MB)."}
               </div>
             ) : (
               messages.map((message, index) => {
@@ -997,21 +1013,27 @@ export default function OracleSupportWidget() {
                   className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition-colors duration-150 focus:border-zinc-900 disabled:bg-zinc-100"
                 />
                 <div className="mt-2 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={sending || uploadingFileName !== null || pendingAttachments.length >= MAX_ATTACHMENTS_PER_MESSAGE}
-                      title={en ? "Attach screenshot or recording (max 120 MB)" : "Adjuntar captura o grabación (máx. 120 MB)"}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Paperclip className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span>{en ? "Attach" : "Adjuntar"}</span>
-                    </button>
-                    <span className="hidden text-[10px] text-zinc-400 sm:inline">
-                      {en ? "Max 120 MB" : "Máx. 120 MB"}
+                  {puedeAdjuntar ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={sending || uploadingFileName !== null || pendingAttachments.length >= MAX_ATTACHMENTS_PER_MESSAGE}
+                        title={en ? "Attach screenshot or recording (max 25 MB)" : "Adjuntar captura o grabación (máx. 25 MB)"}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Paperclip className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+                        <span>{en ? "Attach" : "Adjuntar"}</span>
+                      </button>
+                      <span className="hidden text-[10px] text-zinc-400 sm:inline">
+                        {en ? "Max 25 MB" : "Máx. 25 MB"}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-[10px] text-zinc-400">
+                      {en ? "Sign in or send your first message to attach files." : "Inicia sesión o envía tu primer mensaje para adjuntar archivos."}
                     </span>
-                  </div>
+                  )}
                   <button
                     type="button"
                     onClick={() => void sendMessage()}
