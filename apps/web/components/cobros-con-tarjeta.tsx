@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowUpRight, CheckCircle2, Clock, CreditCard } from "lucide-react";
 
 import { useToast } from "@/components/toast";
+import StripeConnectPanel from "@/components/stripe-connect-panel";
 import { ErrorState } from "@/components/ui/estado-interfaz";
 import { api } from "@/lib/api";
 import { type Cobros, enlaceDeStripe, leerCobros, type RegresoDeStripe } from "@/lib/cobros-con-tarjeta";
@@ -128,6 +129,7 @@ export default function CobrosConTarjeta({ regreso }: { regreso: RegresoDeStripe
   const boton = estado === "activa" ? T.depositos : estado === "pendiente" ? T.continuar : T.activar;
 
   return (
+    <>
     <section
       aria-labelledby="cobros-con-tarjeta"
       className="rounded-xl border border-zinc-200/85 bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]"
@@ -162,5 +164,7 @@ export default function CobrosConTarjeta({ regreso }: { regreso: RegresoDeStripe
         <ArrowUpRight className="size-4" strokeWidth={1.5} aria-hidden="true" />
       </button>
     </section>
+    <StripeConnectPanel />
+    </>
   );
 }
