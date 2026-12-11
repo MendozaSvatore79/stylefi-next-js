@@ -550,6 +550,8 @@ export default function ClienteCitasPage() {
         totalAmount: "",
         notes: "",
       });
+      // La próxima reserva empieza otra vez en efectivo
+      setFormaDePago("cash");
       await loadData();
     } catch (error) {
       showToast({
@@ -567,6 +569,9 @@ export default function ClienteCitasPage() {
   const aceptaTarjeta = negocioElegido?.acepta_tarjeta === true;
   const conTarjeta = tarjetaDisponible(aceptaTarjeta, form.serviceId ? form.totalAmount : null);
   const formaAEnviar = formaDePagoAEnviar(formaDePago, conTarjeta);
+  // Si el servicio deja la tarjeta fuera (mínimo, otro salón), la elección vuelve a efectivo de verdad: así no
+  // reaparece marcada la tarjeta al volver a un servicio que sí llega al mínimo
+  if (!conTarjeta && formaDePago !== "cash") setFormaDePago("cash");
   const citaPorCancelar =
     confirmAction?.tipo === "cancelar" ? appointments.find((a) => a.id === confirmAction.appointmentId) : undefined;
 

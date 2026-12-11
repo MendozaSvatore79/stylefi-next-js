@@ -259,6 +259,9 @@ export default function SalonModal({
   const aceptaTarjeta = business?.acepta_tarjeta === true;
   const conTarjeta = tarjetaDisponible(aceptaTarjeta, selectedService?.price);
   const formaAEnviar = formaDePagoAEnviar(formaDePago, conTarjeta);
+  // Si el servicio deja la tarjeta fuera (mínimo, otro salón), la elección vuelve a efectivo de verdad: así no
+  // reaparece marcada la tarjeta al volver a un servicio que sí llega al mínimo
+  if (!conTarjeta && formaDePago !== "cash") setFormaDePago("cash");
 
   const handleSubmitBooking = async () => {
     if (!business || !selectedService || !bookingForm.scheduledAt) {
@@ -298,6 +301,8 @@ export default function SalonModal({
       } else {
         showToast({ type: "success", title: t("modal.bookSuccess"), message: t("modal.bookSuccessMsg") });
       }
+      // La próxima reserva empieza otra vez en efectivo
+      setFormaDePago("cash");
       onClose();
       router.push("/dashboard/cliente/citas");
     } catch (error) {

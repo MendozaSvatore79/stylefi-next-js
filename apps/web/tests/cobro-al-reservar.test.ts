@@ -23,6 +23,17 @@ describe.each(Object.entries(PANTALLAS_QUE_RESERVAN))("%s", (_nombre, ruta) => {
     expect(fuente).toContain("<FormaDePagoCita");
   });
 
+  it("si la tarjeta queda fuera, la elección vuelve a efectivo (no reaparece al volver a un servicio que llega)", () => {
+    expect(fuente).toContain('if (!conTarjeta && formaDePago !== "cash") setFormaDePago("cash");');
+  });
+
+  it("después de reservar, la siguiente reserva empieza otra vez en efectivo", () => {
+    const exito = fuente.slice(fuente.indexOf('siguiente.tipo === "pago-sin-enlace"'));
+    expect(exito).toContain('setFormaDePago("cash");');
+    // Antes de salir del manejo de la reserva (no en otra función más abajo)
+    expect(exito.indexOf('setFormaDePago("cash");')).toBeLessThan(exito.indexOf("} catch (error) {"));
+  });
+
   it("solo navega al enlace que pasó por urlDePagoSegura", () => {
     expect(fuente).toContain("despuesDeReservar(formaAEnviar, payload)");
     expect(fuente.match(/window\.location\.assign\(([^)]*)\)/g)?.every((l) => /siguiente\.url|\(url\)/.test(l))).toBe(true);
@@ -67,8 +78,14 @@ describe("selector de forma de pago", () => {
   const fuente = leer("components/forma-de-pago.tsx");
 
   it("marca lo que de verdad se manda: si la tarjeta deja de estar disponible, queda el efectivo", () => {
-    expect(fuente).toContain("const marcada = formaDePagoAEnviar(elegida, disponible) === valor;");
+    expect(fuente).toContain("const enviada = formaDePagoAEnviar(elegida, disponible);");
+    expect(fuente).toContain("const marcada = enviada === valor;");
     expect(fuente).toContain("disabled={!activa}");
+  });
+
+  it("la política de reembolsos solo se muestra con la tarjeta marcada (con efectivo no hay pago que devolver)", () => {
+    expect(fuente).toContain('enviada === "card" ? TEXTOS.politica[language] : null');
+    expect(fuente).not.toContain(": TEXTOS.politica[language]}</p>");
   });
 
   it("sin tarjeta en el salón muestra solo el pago en el salón", () => {
