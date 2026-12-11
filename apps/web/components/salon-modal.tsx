@@ -290,6 +290,8 @@ export default function SalonModal({
       if (!response.ok) throw new Error(payload.error ?? (en ? "Could not schedule appointment." : "No se pudo agendar la cita."));
 
       const siguiente = despuesDeReservar(formaAEnviar, payload);
+      // La próxima reserva empieza otra vez en efectivo, también si vuelve de Stripe con «Atrás» (página restaurada)
+      setFormaDePago("cash");
       if (siguiente.tipo === "ir-a-pagar") {
         showToast({ type: "info", title: TEXTOS_MODAL.irAPagar[language], message: TEXTOS_MODAL.irAPagarMsg[language] });
         // Solo se navega a Stripe Checkout (urlDePagoSegura); el botón sigue deshabilitado hasta salir de la página
@@ -301,8 +303,6 @@ export default function SalonModal({
       } else {
         showToast({ type: "success", title: t("modal.bookSuccess"), message: t("modal.bookSuccessMsg") });
       }
-      // La próxima reserva empieza otra vez en efectivo
-      setFormaDePago("cash");
       onClose();
       router.push("/dashboard/cliente/citas");
     } catch (error) {

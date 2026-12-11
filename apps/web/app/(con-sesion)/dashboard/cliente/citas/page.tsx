@@ -518,6 +518,8 @@ export default function ClienteCitasPage() {
       if (!response.ok) throw new Error(payload.error ?? copy.scheduleErrorMsg);
 
       const siguiente = despuesDeReservar(formaAEnviar, payload);
+      // La próxima reserva empieza otra vez en efectivo, también si vuelve de Stripe con «Atrás» (página restaurada)
+      setFormaDePago("cash");
       if (siguiente.tipo === "ir-a-pagar") {
         showToast({
           type: "info",
@@ -550,8 +552,6 @@ export default function ClienteCitasPage() {
         totalAmount: "",
         notes: "",
       });
-      // La próxima reserva empieza otra vez en efectivo
-      setFormaDePago("cash");
       await loadData();
     } catch (error) {
       showToast({

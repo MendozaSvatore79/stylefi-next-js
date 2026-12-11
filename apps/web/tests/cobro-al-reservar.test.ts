@@ -24,14 +24,18 @@ describe.each(Object.entries(PANTALLAS_QUE_RESERVAN))("%s", (_nombre, ruta) => {
   });
 
   it("si la tarjeta queda fuera, la elección vuelve a efectivo (no reaparece al volver a un servicio que llega)", () => {
-    expect(fuente).toContain('if (!conTarjeta && formaDePago !== "cash") setFormaDePago("cash");');
+    // En el cuerpo del componente, justo después de calcular lo que se manda (se ejecuta en cada render, no en un
+    // helper sin llamar ni en un comentario)
+    expect(fuente).toMatch(
+      /\n {2}const formaAEnviar = formaDePagoAEnviar\(formaDePago, conTarjeta\);\n(?: {2}\/\/[^\n]*\n)* {2}if \(!conTarjeta && formaDePago !== "cash"\) setFormaDePago\("cash"\);\n/,
+    );
   });
 
-  it("después de reservar, la siguiente reserva empieza otra vez en efectivo", () => {
-    const exito = fuente.slice(fuente.indexOf('siguiente.tipo === "pago-sin-enlace"'));
-    expect(exito).toContain('setFormaDePago("cash");');
-    // Antes de salir del manejo de la reserva (no en otra función más abajo)
-    expect(exito.indexOf('setFormaDePago("cash");')).toBeLessThan(exito.indexOf("} catch (error) {"));
+  it("después de reservar, la siguiente reserva empieza otra vez en efectivo (también al ir a pagar a Stripe)", () => {
+    // Justo después de una reserva aceptada y antes de cualquier rama: vale para Stripe, sin enlace y efectivo
+    expect(fuente).toMatch(
+      /const siguiente = despuesDeReservar\(formaAEnviar, payload\);\n(?:\s*\/\/[^\n]*\n)*\s*setFormaDePago\("cash"\);\n\s*if \(siguiente\.tipo === "ir-a-pagar"\) \{/,
+    );
   });
 
   it("solo navega al enlace que pasó por urlDePagoSegura", () => {
