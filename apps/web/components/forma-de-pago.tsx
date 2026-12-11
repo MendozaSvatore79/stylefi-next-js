@@ -61,13 +61,17 @@ export default function FormaDePagoCita({
     { valor: "card", titulo: TEXTOS.tarjeta[language], detalle: TEXTOS.tarjetaDetalle[language], Icono: CreditCard, activa: disponible },
   ];
 
+  const enviada = formaDePagoAEnviar(elegida, disponible);
+  // La política de reembolsos solo aplica a lo que se cobra: con efectivo no hay pago que devolver
+  const aviso = !disponible && hayServicio ? TEXTOS.minimo[language] : enviada === "card" ? TEXTOS.politica[language] : null;
+
   return (
     <fieldset>
       <legend className="mb-1.5 text-xs font-medium text-zinc-600">{TEXTOS.titulo[language]}</legend>
       <div className="grid gap-2 sm:grid-cols-2">
         {opciones.map(({ valor, titulo, detalle, Icono, activa }) => {
           // Si la tarjeta deja de estar disponible (otro servicio), queda marcado el efectivo, que es lo que se manda
-          const marcada = formaDePagoAEnviar(elegida, disponible) === valor;
+          const marcada = enviada === valor;
           return (
             <label
               key={valor}
@@ -93,7 +97,7 @@ export default function FormaDePagoCita({
           );
         })}
       </div>
-      <p className="mt-1.5 text-xs text-zinc-500">{!disponible && hayServicio ? TEXTOS.minimo[language] : TEXTOS.politica[language]}</p>
+      {aviso ? <p className="mt-1.5 text-xs text-zinc-500">{aviso}</p> : null}
     </fieldset>
   );
 }
