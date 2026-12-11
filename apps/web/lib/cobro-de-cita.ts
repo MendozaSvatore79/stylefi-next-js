@@ -19,9 +19,11 @@ export function tarjetaDisponible(aceptaTarjeta: boolean | undefined, precio: nu
   return aceptaTarjeta === true && Number(precio) >= MONTO_MINIMO_TARJETA;
 }
 
-/** La forma de pago que se manda: la tarjeta solo si se eligió y sigue disponible; si no, efectivo. */
+/** Única forma de pago: pago en línea con Stripe (importe de la cita + comisiones). */
 export function formaDePagoAEnviar(elegida: FormaDePago, disponible: boolean): FormaDePago {
-  return elegida === "card" && disponible ? "card" : "cash";
+  void elegida;
+  void disponible;
+  return "card";
 }
 
 /**

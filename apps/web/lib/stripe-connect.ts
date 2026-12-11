@@ -33,6 +33,7 @@ export interface PayBookingResponse {
   paymentId: string;
   paymentIntentId: string;
   clientSecret: string;
+  serviceAmountCents: number;
   grossAmountCents: number;
   platformFeeCents: number;
   netBusinessCents: number;

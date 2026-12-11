@@ -44,7 +44,7 @@ const T = {
   errorTitulo: { es: "Error en Stripe Connect", en: "Stripe Connect error" },
 } as const;
 
-export default function StripeConnectPanel() {
+export default function StripeConnectPanel({ alwaysVisible = false }: { alwaysVisible?: boolean }) {
   const { language } = useLanguage();
   const { showToast } = useToast();
   const { data: session } = useSesion();
@@ -53,6 +53,7 @@ export default function StripeConnectPanel() {
   const [status, setStatus] = useState<BusinessStripeStatus | null>(null);
   const [rfc, setRfc] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -63,9 +64,16 @@ export default function StripeConnectPanel() {
         if (!active) return;
         setStatus(data);
         setRfc(data.rfc ?? "");
+        setLoadError(null);
       })
-      .catch(() => {
-        if (active) setStatus(null);
+      .catch((err: unknown) => {
+        if (!active) return;
+        setStatus(null);
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : "No se pudo consultar el estado de Stripe Connect.",
+        );
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -76,9 +84,18 @@ export default function StripeConnectPanel() {
     };
   }, [businessId]);
 
-  if (!businessId || loading || !status) return null;
+  if (!businessId) return null;
+  if (loading) {
+    if (!alwaysVisible) return null;
+    return (
+      <section className="rounded-xl border border-zinc-200/85 bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+        <p className="text-sm text-zinc-500">{T.abriendo[language]}</p>
+      </section>
+    );
+  }
+  if (!status && !alwaysVisible) return null;
 
-  const isActive = status.stripeOnboardingCompleted && status.stripePayoutsEnabled;
+  const isActive = Boolean(status?.stripeOnboardingCompleted && status?.stripePayoutsEnabled);
 
   async function handleStartOnboarding() {
     if (!businessId) return;
@@ -130,7 +147,7 @@ export default function StripeConnectPanel() {
           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
             isActive
               ? "bg-emerald-50 text-emerald-800"
-              : status.stripeAccountId
+              : status?.stripeAccountId
                 ? "bg-amber-50 text-amber-900"
                 : "bg-zinc-100 text-zinc-700"
           }`}
@@ -142,11 +159,20 @@ export default function StripeConnectPanel() {
           )}
           {isActive
             ? T.activo[language]
-            : status.stripeAccountId
+            : status?.stripeAccountId
               ? T.pendiente[language]
               : T.sinVincular[language]}
         </span>
       </div>
+
+      {loadError ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          {loadError}
+        </div>
+      ) : null}
 
       <div className="max-w-sm space-y-1.5">
         <label htmlFor="connect-rfc" className="block text-xs font-medium text-zinc-700">
@@ -174,7 +200,7 @@ export default function StripeConnectPanel() {
           >
             {submitting
               ? T.abriendo[language]
-              : status.stripeAccountId
+              : status?.stripeAccountId
                 ? T.continuar[language]
                 : T.activar[language]}
             <ArrowUpRight className="size-4" strokeWidth={1.5} aria-hidden="true" />
@@ -194,7 +220,7 @@ export default function StripeConnectPanel() {
 
       <div className="space-y-3 border-t border-zinc-200/80 pt-4">
         <h4 className="text-sm font-medium text-zinc-900">{T.historial[language]}</h4>
-        {status.recentPayouts.length === 0 ? (
+        {!status?.recentPayouts.length ? (
           <p className="text-sm text-zinc-500">{T.sinPayouts[language]}</p>
         ) : (
           <div className="overflow-x-auto">
