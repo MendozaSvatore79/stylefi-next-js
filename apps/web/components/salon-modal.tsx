@@ -137,8 +137,8 @@ export default function SalonModal({
   const [isBooking, setIsBooking] = useState(false);
   const [bookingDate, setBookingDate] = useState("");
   const [bookingStep, setBookingStep] = useState<"details" | "payment">("details");
-  // Única opción: pago en línea con Stripe (importe de la cita + comisiones; sin pago en el local)
-  const [formaDePago, setFormaDePago] = useState<FormaDePago>("card");
+  // Efectivo por omisión (decisión del 2026-12-02); la tarjeta se elige a propósito
+  const [formaDePago, setFormaDePago] = useState<FormaDePago>("cash");
   const [requiresAuth, setRequiresAuth] = useState(false);
   const paymentSectionRef = useRef<HTMLDivElement | null>(null);
   const bookingScrollRef = useRef<HTMLDivElement | null>(null);
@@ -753,9 +753,7 @@ export default function SalonModal({
                   <div className="sticky bottom-0 mt-auto border-t border-zinc-200/80 bg-white pt-4">
                     {selectedService ? (
                       <div className="flex items-center justify-between rounded-lg border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2 text-sm">
-                        <span className="text-xs text-zinc-600">
-                          {en ? "Service price (+ online fees at checkout)" : "Precio del servicio (+ comisiones al pagar)"}
-                        </span>
+                        <span className="text-xs text-zinc-600">{t("modal.estimatedTotal")}</span>
                         <span className="font-mono font-medium text-zinc-900 tabular-nums">
                           ${Number(selectedService.price).toFixed(2)} MXN
                         </span>
@@ -774,10 +772,14 @@ export default function SalonModal({
                       <button
                         type="button"
                         onClick={() => void handleSubmitBooking()}
-                        disabled={isBooking || !conTarjeta}
+                        disabled={isBooking}
                         className="h-10 rounded-lg bg-zinc-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        {isBooking ? t("modal.booking") : TEXTOS_MODAL.continuarPago[language]}
+                        {isBooking
+                          ? t("modal.booking")
+                          : formaAEnviar === "card"
+                            ? TEXTOS_MODAL.continuarPago[language]
+                            : t("modal.confirmBook")}
                       </button>
                     </div>
                   </div>
