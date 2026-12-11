@@ -6,6 +6,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import { api } from "@/lib/api";
 import type { Sesion } from "@/lib/sesion";
 import { ContextoSesion, type ValorSesion } from "@/lib/sesion-contexto";
+import { guardarZonaHoraria, zonaDelNavegador } from "@/lib/zona-horaria";
 
 export { useSesion } from "@/lib/sesion-contexto";
 
@@ -36,6 +37,33 @@ export function SesionProvider({ children }: { children: ReactNode }) {
     };
   }, [userId]);
 
+  // Zona horaria guardada: la sesión la refleja sin volver a pedir /sesion (así Ajustes no muestra la vieja)
+  const cambiarZonaHoraria = useCallback(
+    (zona: string) =>
+      setPedida((actual) =>
+        actual?.data ? { ...actual, data: { user: { ...actual.data.user, timeZone: zona } } } : actual,
+      ),
+    [],
+  );
+
+  // La primera vez (cuenta sin zona), se guarda la que detecta el navegador si está en la lista de México. Una sola
+  // vez por usuario de Clerk; si el navegador da otra zona (fronteriza u otro país), la persona la elige en Ajustes.
+  // soloSiVacia: si la persona eligió una mientras tanto, el backend no la pisa y responde la suya.
+  // Sin zona = null o ausente (una respuesta de /sesion sin el campo cuenta como cuenta sin zona)
+  const sinZona = pedida?.data && !pedida.data.user.timeZone ? pedida.userId : null;
+  useEffect(() => {
+    if (!sinZona) return;
+    const zona = zonaDelNavegador();
+    if (!zona) return;
+    let vigente = true;
+    void guardarZonaHoraria(zona, { soloSiVacia: true }).then((guardada) => {
+      if (guardada && vigente) cambiarZonaHoraria(guardada);
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [sinZona, cambiarZonaHoraria]);
+
   const imagenClerk = usuarioClerk?.imageUrl ?? null;
   const conGoogle = usuarioClerk?.externalAccounts.some((c) => c.provider.includes("google")) ?? false;
   // Mismo objeto mientras no cambie nada, para no volver a disparar efectos que dependen de la sesión
@@ -54,8 +82,9 @@ export function SesionProvider({ children }: { children: ReactNode }) {
         },
       },
       status: "authenticated",
+      cambiarZonaHoraria,
     };
-  }, [isLoaded, userId, pedida, imagenClerk, conGoogle]);
+  }, [isLoaded, userId, pedida, imagenClerk, conGoogle, cambiarZonaHoraria]);
 
   return <ContextoSesion.Provider value={valor}>{children}</ContextoSesion.Provider>;
 }

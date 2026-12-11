@@ -1,22 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { Clock, Globe, Settings2, ShieldCheck } from "lucide-react";
+import { Globe, Settings2, ShieldCheck } from "lucide-react";
 
 import AccountSecurityPanel from "@/components/account-security-panel";
 import { PageHeader } from "@/components/ui/estado-interfaz";
+import ZonaHorariaAjuste from "@/components/zona-horaria-ajuste";
 import { useLanguage } from "@/lib/language-context";
 
 const TEXTOS = {
   es: {
     seccion: "Preferencias",
-    generalDesc: "Selecciona el idioma de la interfaz y consulta la zona horaria de referencia.",
-    zonaNota: "Todas las citas y disponibilidad se coordinan con la hora del centro de México.",
+    generalDesc: "Selecciona el idioma de la interfaz y tu zona horaria.",
   },
   en: {
     seccion: "Preferences",
-    generalDesc: "Choose your interface language and review the reference timezone.",
-    zonaNota: "All appointments and availability are coordinated in central Mexico time.",
+    generalDesc: "Choose your interface language and your timezone.",
   },
 } as const;
 
@@ -76,14 +75,7 @@ export default function ClienteConfiguracionPage() {
               </select>
             </div>
 
-            <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-4">
-              <p className="flex items-center gap-2 text-xs font-medium text-zinc-600">
-                <Clock className="size-3.5 text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
-                {t("general.timezone")}
-              </p>
-              <p className="mt-2.5 font-mono text-sm font-medium text-zinc-900">{t("general.timezone.mx")}</p>
-              <p className="mt-1 text-xs leading-5 text-zinc-500">{copy.zonaNota}</p>
-            </div>
+            <ZonaHorariaAjuste />
           </div>
         </article>
       ) : (

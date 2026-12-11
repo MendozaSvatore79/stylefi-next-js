@@ -9,7 +9,12 @@ import type { Sesion } from "@/lib/sesion";
  * El proveedor con Clerk está en lib/sesion-cliente.tsx (solo en el grupo app/(con-sesion)).
  */
 export type EstadoSesion = "loading" | "authenticated" | "unauthenticated";
-export type ValorSesion = { data: Sesion | null; status: EstadoSesion };
+export type ValorSesion = {
+  data: Sesion | null;
+  status: EstadoSesion;
+  /** Actualiza la zona horaria de la sesión después de guardarla (solo con sesión). */
+  cambiarZonaHoraria?: (zona: string) => void;
+};
 
 export const ContextoSesion = createContext<ValorSesion>({ data: null, status: "loading" });
 
