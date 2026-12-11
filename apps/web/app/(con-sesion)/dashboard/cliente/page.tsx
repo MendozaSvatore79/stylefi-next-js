@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowRight, CalendarCheck2, Check, Store } from "lucide-react";
 
 import PlatformOnboardingModal from "@/components/platform-onboarding-modal";
+import RepetirUltimaCita from "@/components/repetir-ultima-cita";
 import { EmptyState, ErrorState, PageHeader, SkeletonBlock, StatCard } from "@/components/ui/estado-interfaz";
 import { useToast } from "@/components/toast";
 import { colorEstado, etiquetaEstado, fechaHoraCita } from "@stylefi/shared";
@@ -285,6 +286,8 @@ export default function ClienteDashboardPage() {
           </article>
         </div>
       </div>
+
+      <RepetirUltimaCita />
 
       {showOnboarding ? <PlatformOnboardingModal accountType="cliente" onClose={() => void closeOnboarding()} /> : null}
     </section>
