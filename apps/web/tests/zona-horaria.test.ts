@@ -78,6 +78,8 @@ describe("lista y detección", () => {
     expect(llamadas[0].ruta).toBe("/api/cuenta/zona-horaria");
     expect(llamadas[0].init?.method).toBe("PUT");
     expect(JSON.parse(String(llamadas[0].init?.body))).toEqual({ timeZone: "America/Tijuana" });
+    // Con tiempo límite: una conexión colgada no deja el selector desactivado para siempre
+    expect(llamadas[0].init?.signal).toBeInstanceOf(AbortSignal);
 
     respuestaOk = false;
     expect(await guardarZonaHoraria("America/Cancun")).toBeNull();
@@ -113,6 +115,10 @@ describe("pantallas (guardia sobre el código)", () => {
     expect(ajuste).toMatch(/showToast\(\{ type: "error"/);
     // Mientras carga la sesión no se muestra ni se guarda una zona que puede no ser la suya
     expect(ajuste).toContain('const cargando = status !== "authenticated";');
+    // Hasta la fase 2 no se promete la hora de la sucursal
+    expect(ajuste).toContain("Por ahora las citas se agendan en la hora del centro de México.");
+    expect(ajuste).toContain("For now, appointments are booked in central Mexico time.");
+    expect(ajuste).not.toContain("se agendan en la hora de la sucursal");
     expect(ajuste).toContain("disabled={cargando || enCurso !== null}");
     expect(ajuste).toContain("if (cargando || !zonaValida(nueva)");
   });
@@ -127,7 +133,8 @@ describe("pantallas (guardia sobre el código)", () => {
   });
 
   it("al cargar la sesión: solo si la cuenta no tiene zona y el navegador da una de la lista, se guarda", () => {
-    expect(sesion).toContain("pedida.data.user.timeZone === null ? pedida.userId : null");
+    // null o ausente cuentan como sin zona
+    expect(sesion).toContain("!pedida.data.user.timeZone ? pedida.userId : null");
     const efecto = sesion.slice(sesion.indexOf("if (!sinZona) return;"));
     expect(efecto.indexOf("const zona = zonaDelNavegador();")).toBeGreaterThan(-1);
     expect(efecto.indexOf("if (!zona) return;")).toBeLessThan(efecto.indexOf("guardarZonaHoraria(zona"));

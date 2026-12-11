@@ -49,7 +49,8 @@ export function SesionProvider({ children }: { children: ReactNode }) {
   // La primera vez (cuenta sin zona), se guarda la que detecta el navegador si está en la lista de México. Una sola
   // vez por usuario de Clerk; si el navegador da otra zona (fronteriza u otro país), la persona la elige en Ajustes.
   // soloSiVacia: si la persona eligió una mientras tanto, el backend no la pisa y responde la suya.
-  const sinZona = pedida?.data && pedida.data.user.timeZone === null ? pedida.userId : null;
+  // Sin zona = null o ausente (una respuesta de /sesion sin el campo cuenta como cuenta sin zona)
+  const sinZona = pedida?.data && !pedida.data.user.timeZone ? pedida.userId : null;
   useEffect(() => {
     if (!sinZona) return;
     const zona = zonaDelNavegador();

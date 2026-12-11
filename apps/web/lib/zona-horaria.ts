@@ -2,6 +2,9 @@ import { zonaDetectada, zonaValida, type ZonaDeMexico } from "@stylefi/shared";
 
 import { api } from "@/lib/api";
 
+/** Si el backend no responde en este tiempo, se da por fallido (el selector no se queda desactivado). */
+export const TIEMPO_LIMITE_ZONA_MS = 15_000;
+
 /**
  * La zona de la lista que corresponde a la del navegador, o null si no está (fronteriza u otro país) o no se puede
  * leer. No pide permiso de ubicación: solo lee la zona que el sistema ya le da al navegador.
@@ -28,6 +31,7 @@ export async function guardarZonaHoraria(
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(opciones.soloSiVacia ? { timeZone: zona, soloSiVacia: true } : { timeZone: zona }),
+      signal: AbortSignal.timeout(TIEMPO_LIMITE_ZONA_MS),
     });
     if (!respuesta.ok) return null;
     const datos = (await respuesta.json()) as { timeZone?: unknown };

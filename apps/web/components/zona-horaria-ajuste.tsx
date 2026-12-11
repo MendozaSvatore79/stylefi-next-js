@@ -12,8 +12,9 @@ import { guardarZonaHoraria } from "@/lib/zona-horaria";
 const T = {
   etiqueta: { es: "Zona horaria", en: "Timezone" },
   nota: {
-    es: "Las citas se agendan en la hora de la sucursal. Tu zona se usará para mostrarte tu hora cuando la sucursal esté en otra.",
-    en: "Appointments are booked in the branch's local time. Your timezone will be used to show you your own time when the branch is in a different one.",
+    // Hasta la fase 2 (zona por sucursal) todo se agenda en la hora del centro: el texto no promete más
+    es: "Por ahora las citas se agendan en la hora del centro de México. Guardamos tu zona para mostrarte tu hora cuando cada sucursal tenga la suya.",
+    en: "For now, appointments are booked in central Mexico time. We save your timezone to show you your own time once each branch has its own.",
   },
   guardada: { es: "Zona horaria guardada", en: "Timezone saved" },
   errorTitulo: { es: "No se pudo guardar", en: "Could not save" },
