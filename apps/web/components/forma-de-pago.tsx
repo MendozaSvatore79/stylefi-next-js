@@ -1,44 +1,46 @@
 "use client";
 
-import { Banknote, CreditCard } from "lucide-react";
+import { AlertCircle, CreditCard } from "lucide-react";
 
-import { formaDePagoAEnviar, MONTO_MINIMO_TARJETA, type FormaDePago } from "@/lib/cobro-de-cita";
+import { MONTO_MINIMO_TARJETA, type FormaDePago } from "@/lib/cobro-de-cita";
 
 const TEXTOS = {
   titulo: { es: "Forma de pago", en: "Payment method" },
-  efectivo: { es: "En el salón", en: "At the salon" },
-  efectivoDetalle: { es: "Pagas al terminar tu cita.", en: "You pay when your appointment ends." },
-  tarjeta: { es: "Con tarjeta ahora", en: "By card now" },
+  tarjeta: { es: "Pago en línea con Stripe", en: "Online payment with Stripe" },
   tarjetaDetalle: {
-    es: "Pagas en Stripe. Apartamos tu horario 30 minutos mientras pagas.",
-    en: "You pay on Stripe. We hold your time slot for 30 minutes while you pay.",
+    es: "Se cobra el importe total de la cita más comisiones. No se acepta pago en el local.",
+    en: "Charged online for the appointment total plus service fees. No in-person cash payment.",
+  },
+  noDisponibleTitulo: {
+    es: "Pagos en línea aún no activos en este salón",
+    en: "Online payments not active at this salon yet",
+  },
+  noDisponibleDetalle: {
+    es: "Este negocio todavía no termina su vinculación en Stripe Connect. No es posible reservar con pago en el local.",
+    en: "This business hasn't completed Stripe Connect setup yet. In-person payment is not available.",
   },
   politica: {
     es: "Si cancelas con 24 horas o más, te devolvemos todo. Con menos de 24 horas no hay reembolso.",
     en: "Cancel 24 hours or more ahead for a full refund. With less than 24 hours, there's no refund.",
   },
   minimo: {
-    es: `El pago con tarjeta es para servicios de $${MONTO_MINIMO_TARJETA} o más.`,
-    en: `Card payment is available for services of $${MONTO_MINIMO_TARJETA} or more.`,
+    es: `El pago en línea requiere servicios de $${MONTO_MINIMO_TARJETA} MXN o más.`,
+    en: `Online payment requires services of $${MONTO_MINIMO_TARJETA} MXN or more.`,
   },
 } as const;
 
 /**
- * Elegir cómo pagar la cita. El efectivo siempre está y va marcado por omisión; la tarjeta solo aparece si el salón la
- * acepta (decisión del 2026-12-02). Sin tarjeta, se muestra solo el pago en el salón, como antes.
+ * Única forma de pago: pago en línea con Stripe (importe de la cita + comisiones).
+ * No se ofrece pago en el local / efectivo.
  */
 export default function FormaDePagoCita({
   aceptaTarjeta,
   disponible,
   hayServicio,
-  elegida,
-  onCambiar,
   language,
 }: {
   aceptaTarjeta: boolean;
-  /** La tarjeta se puede elegir con este servicio (llega al mínimo). */
   disponible: boolean;
-  /** Ya hay servicio elegido: sin él no se sabe si llega al mínimo. */
   hayServicio: boolean;
   elegida: FormaDePago;
   onCambiar: (forma: FormaDePago) => void;
@@ -46,54 +48,35 @@ export default function FormaDePagoCita({
 }) {
   if (!aceptaTarjeta) {
     return (
-      <div>
-        <p className="mb-1.5 text-xs font-medium text-zinc-600">{TEXTOS.titulo[language]}</p>
-        <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm font-medium text-zinc-900">
-          {TEXTOS.efectivo[language]}
-        </p>
-        <p className="mt-1.5 text-xs text-zinc-500">{TEXTOS.efectivoDetalle[language]}</p>
+      <div className="space-y-1.5">
+        <p className="text-xs font-medium text-zinc-600">{TEXTOS.titulo[language]}</p>
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-amber-900"
+        >
+          <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+          <div>
+            <p className="text-sm font-medium">{TEXTOS.noDisponibleTitulo[language]}</p>
+            <p className="mt-0.5 text-xs">{TEXTOS.noDisponibleDetalle[language]}</p>
+          </div>
+        </div>
       </div>
     );
   }
 
-  const opciones: { valor: FormaDePago; titulo: string; detalle: string; Icono: typeof Banknote; activa: boolean }[] = [
-    { valor: "cash", titulo: TEXTOS.efectivo[language], detalle: TEXTOS.efectivoDetalle[language], Icono: Banknote, activa: true },
-    { valor: "card", titulo: TEXTOS.tarjeta[language], detalle: TEXTOS.tarjetaDetalle[language], Icono: CreditCard, activa: disponible },
-  ];
-
   return (
-    <fieldset>
-      <legend className="mb-1.5 text-xs font-medium text-zinc-600">{TEXTOS.titulo[language]}</legend>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {opciones.map(({ valor, titulo, detalle, Icono, activa }) => {
-          // Si la tarjeta deja de estar disponible (otro servicio), queda marcado el efectivo, que es lo que se manda
-          const marcada = formaDePagoAEnviar(elegida, disponible) === valor;
-          return (
-            <label
-              key={valor}
-              className={`flex cursor-pointer gap-2.5 rounded-lg border px-3.5 py-2.5 transition-colors duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-zinc-900/20 ${
-                marcada ? "border-zinc-900 bg-white" : "border-zinc-200 bg-zinc-50 hover:bg-white"
-              } ${activa ? "" : "cursor-not-allowed opacity-50"}`}
-            >
-              <input
-                type="radio"
-                name="forma-de-pago"
-                value={valor}
-                checked={marcada}
-                disabled={!activa}
-                onChange={() => onCambiar(valor)}
-                className="sr-only"
-              />
-              <Icono className="mt-0.5 size-4 shrink-0 text-zinc-500" strokeWidth={1.5} aria-hidden="true" />
-              <span>
-                <span className="block text-sm font-medium text-zinc-900">{titulo}</span>
-                <span className="mt-0.5 block text-xs text-zinc-500">{detalle}</span>
-              </span>
-            </label>
-          );
-        })}
+    <div className="space-y-1.5">
+      <p className="text-xs font-medium text-zinc-600">{TEXTOS.titulo[language]}</p>
+      <div className="flex items-start gap-2.5 rounded-lg border border-zinc-900 bg-white px-3.5 py-2.5">
+        <CreditCard className="mt-0.5 size-4 shrink-0 text-zinc-700" strokeWidth={1.5} aria-hidden="true" />
+        <div>
+          <p className="text-sm font-medium text-zinc-900">{TEXTOS.tarjeta[language]}</p>
+          <p className="mt-0.5 text-xs text-zinc-500">{TEXTOS.tarjetaDetalle[language]}</p>
+        </div>
       </div>
-      <p className="mt-1.5 text-xs text-zinc-500">{!disponible && hayServicio ? TEXTOS.minimo[language] : TEXTOS.politica[language]}</p>
-    </fieldset>
+      <p className="text-xs text-zinc-500">
+        {!disponible && hayServicio ? TEXTOS.minimo[language] : TEXTOS.politica[language]}
+      </p>
+    </div>
   );
 }

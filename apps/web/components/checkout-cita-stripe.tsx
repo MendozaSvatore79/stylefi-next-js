@@ -64,11 +64,25 @@ function FormularioPagoCita({
       onSubmit={(e) => void handleSubmit(e)}
       className="space-y-4 rounded-xl border border-zinc-200/85 bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]"
     >
-      <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
-        <span className="text-sm text-zinc-600">Total a pagar</span>
-        <span className="text-lg font-semibold text-zinc-900">
-          {formatearMxnCentavos(payment.grossAmountCents)}
-        </span>
+      <div className="space-y-2 border-b border-zinc-100 pb-3 text-sm">
+        <div className="flex items-center justify-between text-zinc-600">
+          <span>Importe de la cita</span>
+          <span className="font-mono tabular-nums">
+            {formatearMxnCentavos(payment.serviceAmountCents)}
+          </span>
+        </div>
+        <div className="flex items-center justify-between text-zinc-600">
+          <span>Comisiones de servicio y procesamiento</span>
+          <span className="font-mono tabular-nums">
+            {formatearMxnCentavos(payment.platformFeeCents)}
+          </span>
+        </div>
+        <div className="flex items-center justify-between border-t border-zinc-100 pt-2">
+          <span className="font-medium text-zinc-900">Total a pagar en línea</span>
+          <span className="font-mono text-lg font-semibold text-zinc-900 tabular-nums">
+            {formatearMxnCentavos(payment.grossAmountCents)}
+          </span>
+        </div>
       </div>
 
       <PaymentElement options={{ layout: "tabs" }} />
