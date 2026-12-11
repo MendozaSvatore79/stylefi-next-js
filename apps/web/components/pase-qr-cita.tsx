@@ -43,23 +43,35 @@ export function PaseQrCita({ bookingId }: { bookingId: string }) {
     );
   }
 
+  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=6&data=${encodeURIComponent(pass.qrPayload)}`;
+
   return (
-    <div className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-4">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-zinc-600">Pase de llegada (Check-in)</span>
-        {pass.checkedInAt ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
-            <CheckCircle2 className="size-3.5" />
-            Check-in realizado
-          </span>
-        ) : null}
+    <div className="mt-2 flex flex-wrap items-center gap-4 rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={qrImageUrl}
+        alt={`Código QR ${pass.checkinCode}`}
+        width={120}
+        height={120}
+        className="size-28 rounded-lg border border-zinc-200 bg-white p-1"
+      />
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-zinc-600">Pase QR de llegada</span>
+          {pass.checkedInAt ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
+              <CheckCircle2 className="size-3.5" />
+              Check-in realizado
+            </span>
+          ) : null}
+        </div>
+        <p className="font-mono text-lg font-semibold tracking-wider text-zinc-900">
+          {pass.checkinCode}
+        </p>
+        <p className="text-xs text-zinc-500">
+          Muestra este QR o código al llegar a {pass.businessName} para registrar tu asistencia.
+        </p>
       </div>
-      <p className="font-mono text-lg font-semibold tracking-wider text-zinc-900">
-        {pass.checkinCode}
-      </p>
-      <p className="text-xs text-zinc-500">
-        Muestra este código al llegar a {pass.businessName} para registrar tu asistencia.
-      </p>
     </div>
   );
 }

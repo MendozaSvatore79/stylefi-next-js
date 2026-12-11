@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import Campo from "@/components/campo";
 import FormaDePagoCita from "@/components/forma-de-pago";
+import { PaseQrCita, ResenaCitaForm } from "@/components/pase-qr-cita";
 import { EmptyState, PageHeader, SkeletonBlock } from "@/components/ui/estado-interfaz";
 import TimeSlotPicker from "@/components/time-slot-picker";
 import { useToast } from "@/components/toast";
@@ -926,7 +927,17 @@ export default function ClienteCitasPage() {
                             : "Borrar del historial"}
                       </button>
                     ) : null}
+
+                    {appointment.status === "confirmed" || appointment.status === "pending" ? (
+                      <PaseQrCita bookingId={appointment.id} />
+                    ) : null}
                   </div>
+
+                  {appointment.status === "completed" ? (
+                    <div className="mt-3">
+                      <ResenaCitaForm appointmentId={appointment.id} />
+                    </div>
+                  ) : null}
 
                   {editingAppointmentId === appointment.id ? (
                     <div className="mt-3 space-y-3 rounded-xl border border-zinc-200 bg-white p-4">
