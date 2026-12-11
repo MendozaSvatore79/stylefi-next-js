@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { BarChart3, Building2, CalendarClock, Scissors, Settings2, Users } from "lucide-react";
+import { BarChart3, Building2, CalendarClock, Landmark, Scissors, Settings2, Users } from "lucide-react";
 
 import AvisoModulo from "@/components/aviso-modulo";
 import DashboardShell, { type ElementoMenuPanel } from "@/components/dashboard-shell";
@@ -25,6 +25,7 @@ const MENU_ITEMS: ElementoMenuPanel[] = [
   { href: "/dashboard/negocio/servicios", labelKey: "nav.services", icon: Scissors },
   { href: "/dashboard/negocio/estilistas", labelKey: "nav.stylists", icon: Users },
   { href: "/dashboard/negocio/citas", labelKey: "nav.appointments", icon: CalendarClock },
+  { href: "/dashboard/negocio/pagos", labelKey: "nav.payments", icon: Landmark },
   { href: "/dashboard/negocio/configuracion", labelKey: "nav.profile", icon: Settings2 },
 ];
 

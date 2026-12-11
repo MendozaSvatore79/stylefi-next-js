@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import Campo from "@/components/campo";
 import FormaDePagoCita from "@/components/forma-de-pago";
+import { PaseQrCita, ResenaCitaForm } from "@/components/pase-qr-cita";
 import { EmptyState, PageHeader, SkeletonBlock } from "@/components/ui/estado-interfaz";
 import TimeSlotPicker from "@/components/time-slot-picker";
 import { useToast } from "@/components/toast";
@@ -517,6 +518,8 @@ export default function ClienteCitasPage() {
       if (!response.ok) throw new Error(payload.error ?? copy.scheduleErrorMsg);
 
       const siguiente = despuesDeReservar(formaAEnviar, payload);
+      // La próxima reserva empieza otra vez en efectivo, también si vuelve de Stripe con «Atrás» (página restaurada)
+      setFormaDePago("cash");
       if (siguiente.tipo === "ir-a-pagar") {
         showToast({
           type: "info",
@@ -566,6 +569,9 @@ export default function ClienteCitasPage() {
   const aceptaTarjeta = negocioElegido?.acepta_tarjeta === true;
   const conTarjeta = tarjetaDisponible(aceptaTarjeta, form.serviceId ? form.totalAmount : null);
   const formaAEnviar = formaDePagoAEnviar(formaDePago, conTarjeta);
+  // Si el servicio deja la tarjeta fuera (mínimo, otro salón), la elección vuelve a efectivo de verdad: así no
+  // reaparece marcada la tarjeta al volver a un servicio que sí llega al mínimo
+  if (!conTarjeta && formaDePago !== "cash") setFormaDePago("cash");
   const citaPorCancelar =
     confirmAction?.tipo === "cancelar" ? appointments.find((a) => a.id === confirmAction.appointmentId) : undefined;
 
@@ -926,7 +932,17 @@ export default function ClienteCitasPage() {
                             : "Borrar del historial"}
                       </button>
                     ) : null}
+
+                    {appointment.status === "confirmed" || appointment.status === "pending" ? (
+                      <PaseQrCita bookingId={appointment.id} />
+                    ) : null}
                   </div>
+
+                  {appointment.status === "completed" ? (
+                    <div className="mt-3">
+                      <ResenaCitaForm appointmentId={appointment.id} />
+                    </div>
+                  ) : null}
 
                   {editingAppointmentId === appointment.id ? (
                     <div className="mt-3 space-y-3 rounded-xl border border-zinc-200 bg-white p-4">

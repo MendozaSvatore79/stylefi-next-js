@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { X } from "lucide-react";
 
@@ -29,6 +30,7 @@ export default function PlatformOnboardingModal({ accountType, onClose }: Platfo
         { title: t("onboarding.business.step2.title"), description: t("onboarding.business.step2.desc") },
         { title: t("onboarding.business.step3.title"), description: t("onboarding.business.step3.desc") },
         { title: t("onboarding.business.step4.title"), description: t("onboarding.business.step4.desc") },
+        { title: t("onboarding.business.step5.title"), description: t("onboarding.business.step5.desc"), ctaHref: "/dashboard/negocio/pagos" },
       ];
 
   const step = steps[currentStep];
@@ -104,6 +106,15 @@ export default function PlatformOnboardingModal({ accountType, onClose }: Platfo
             {step.title}
           </p>
           <p className="mt-1.5 text-sm leading-6 text-zinc-600">{step.description}</p>
+          {"ctaHref" in step && step.ctaHref ? (
+            <Link
+              href={step.ctaHref}
+              onClick={onClose}
+              className="mt-3 inline-flex h-9 items-center rounded-lg bg-zinc-900 px-3.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800"
+            >
+              {t("onboarding.business.goToPayments")}
+            </Link>
+          ) : null}
         </div>
 
         <p className="mt-4 text-xs leading-5 text-zinc-500">{t("onboarding.tip")}</p>

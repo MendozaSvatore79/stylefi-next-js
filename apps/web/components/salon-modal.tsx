@@ -259,6 +259,9 @@ export default function SalonModal({
   const aceptaTarjeta = business?.acepta_tarjeta === true;
   const conTarjeta = tarjetaDisponible(aceptaTarjeta, selectedService?.price);
   const formaAEnviar = formaDePagoAEnviar(formaDePago, conTarjeta);
+  // Si el servicio deja la tarjeta fuera (mínimo, otro salón), la elección vuelve a efectivo de verdad: así no
+  // reaparece marcada la tarjeta al volver a un servicio que sí llega al mínimo
+  if (!conTarjeta && formaDePago !== "cash") setFormaDePago("cash");
 
   const handleSubmitBooking = async () => {
     if (!business || !selectedService || !bookingForm.scheduledAt) {
@@ -287,6 +290,8 @@ export default function SalonModal({
       if (!response.ok) throw new Error(payload.error ?? (en ? "Could not schedule appointment." : "No se pudo agendar la cita."));
 
       const siguiente = despuesDeReservar(formaAEnviar, payload);
+      // La próxima reserva empieza otra vez en efectivo, también si vuelve de Stripe con «Atrás» (página restaurada)
+      setFormaDePago("cash");
       if (siguiente.tipo === "ir-a-pagar") {
         showToast({ type: "info", title: TEXTOS_MODAL.irAPagar[language], message: TEXTOS_MODAL.irAPagarMsg[language] });
         // Solo se navega a Stripe Checkout (urlDePagoSegura); el botón sigue deshabilitado hasta salir de la página

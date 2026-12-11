@@ -12,6 +12,7 @@ import {
   Users,
 } from "lucide-react";
 
+import OperacionEstilistasPanel from "@/components/operacion-estilistas-panel";
 import PlatformOnboardingModal from "@/components/platform-onboarding-modal";
 import { ErrorState, PageHeader, StatCard } from "@/components/ui/estado-interfaz";
 import { api } from "@/lib/api";
@@ -234,6 +235,8 @@ export default function NegocioDashboardPage() {
           </Link>
         </article>
       </div>
+
+      <OperacionEstilistasPanel />
 
       {showOnboarding ? <PlatformOnboardingModal accountType="negocio" onClose={() => void closeOnboarding()} /> : null}
     </section>
