@@ -11,6 +11,7 @@ import { useToast } from "@/components/toast";
 import { fechaLocal } from "@stylefi/shared";
 import { api, urlArchivo } from "@/lib/api";
 import { despuesDeReservar, formaDePagoAEnviar, tarjetaDisponible, type FormaDePago } from "@/lib/cobro-de-cita";
+import { useEfectivoAlVolver } from "@/lib/efectivo-al-volver";
 import { useBloquearScrollDeFondo } from "@/lib/bloquear-scroll";
 import { horarioAnterior, leerHorario, resumenHorario } from "@/lib/horario";
 import { useLanguage } from "@/lib/language-context";
@@ -139,6 +140,7 @@ export default function SalonModal({
   const [bookingStep, setBookingStep] = useState<"details" | "payment">("details");
   // Efectivo por omisión (decisión del 2026-12-02); la tarjeta se elige a propósito
   const [formaDePago, setFormaDePago] = useState<FormaDePago>("cash");
+  useEfectivoAlVolver(setFormaDePago, setIsBooking);
   const [requiresAuth, setRequiresAuth] = useState(false);
   const paymentSectionRef = useRef<HTMLDivElement | null>(null);
   const bookingScrollRef = useRef<HTMLDivElement | null>(null);
@@ -644,14 +646,16 @@ export default function SalonModal({
                   <button
                     type="button"
                     onClick={handleBackToProfile}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50"
+                    disabled={isBooking}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <ArrowLeft className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
                     {TEXTOS_MODAL.volver[language]}
                   </button>
                 </div>
 
-                <div className="mt-4 flex min-h-0 flex-col gap-4">
+                {/* Mientras se envía la reserva no se cambia nada de lo que se mandó: servicio, estilista, horario, pago ni volver */}
+                <fieldset disabled={isBooking} className="mt-4 flex min-h-0 min-w-0 flex-col gap-4">
                   <div>
                     <label className="mb-1.5 block text-xs font-medium text-zinc-600">{t("modal.service")}</label>
                     <select
@@ -744,6 +748,7 @@ export default function SalonModal({
                           hayServicio={selectedService !== null}
                           elegida={formaDePago}
                           onCambiar={setFormaDePago}
+                          bloqueada={isBooking}
                           language={language === "en" ? "en" : "es"}
                         />
                       </>
@@ -769,7 +774,7 @@ export default function SalonModal({
                       <button
                         type="button"
                         onClick={handleBackToProfile}
-                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-4 text-sm font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50"
+                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-4 text-sm font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <ArrowLeft className="size-4" strokeWidth={1.5} aria-hidden="true" />
                         {TEXTOS_MODAL.volver[language]}
@@ -788,7 +793,7 @@ export default function SalonModal({
                       </button>
                     </div>
                   </div>
-                </div>
+                </fieldset>
               </div>
             )}
           </div>

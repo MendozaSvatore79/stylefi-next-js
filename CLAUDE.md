@@ -55,7 +55,8 @@ Reservas para salones de belleza. Este repo es el front. El API vive en el repo 
   El monedero se retiró: no hay saldo, recargas ni tarjetas guardadas, ni retiros por CLABE.
 - La tarjeta es Stripe Checkout con **cargo directo en la cuenta Connect Express del salón**: el dinero llega al
   salón, no a StyleFi. Comisión en el backend (`STYLEFI_COMISION_PORCENTAJE`, 0 al lanzar).
-- Dos interruptores del backend, **apagados en producción**. El front no los enciende, solo lee lo que responde:
+- Dos interruptores del backend. El front no los enciende, solo lee lo que responde (al 2026-12-12 el cobro con tarjeta
+  está encendido en producción: un salón del catálogo tiene `acepta_tarjeta`):
   - `STRIPE_CONNECT_ACTIVO`: el salón ve «Cobros con tarjeta» en Configuración → Facturación
     (`components/cobros-con-tarjeta.tsx`, `GET /business/cobros-en-linea`);
   - `COBRO_CON_TARJETA_ACTIVO`: el cliente puede pagar al reservar si el salón tiene su cuenta activa
@@ -67,7 +68,8 @@ Reservas para salones de belleza. Este repo es el front. El API vive en el repo 
   - si cancela el cliente con 24 horas o más (y dentro del plazo fijado al pagar), reembolso completo;
   - con menos de 24 horas, sin reembolso;
   - si cancela el negocio, o si le cambió el estilista por una ausencia, reembolso completo.
-- Mientras el cobro esté apagado, el inicio del cliente muestra `AVISO_PAGOS` (`lib/pagos-en-linea.ts`).
+- El inicio del cliente muestra siempre `AVISO_PAGOS` (`lib/pagos-en-linea.ts`): en el salón por omisión y con tarjeta
+  solo si el salón la acepta. Los textos de pago del inicio y de la guía dicen lo mismo, sin prometer la tarjeta.
 - El RFC del negocio es **opcional** y no condiciona los cobros con tarjeta: Stripe lo pide en su alta.
 - No encender cobros ni cambiar estas reglas sin decisión explícita de producto.
 - Pendiente antes de encender el cobro (revisar con contador y abogado; venía del #75):

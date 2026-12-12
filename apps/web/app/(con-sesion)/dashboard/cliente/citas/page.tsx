@@ -42,6 +42,7 @@ import {
   urlDePagoSegura,
   type FormaDePago,
 } from "@/lib/cobro-de-cita";
+import { useEfectivoAlVolver } from "@/lib/efectivo-al-volver";
 import { useLanguage } from "@/lib/language-context";
 import { esReservable } from "@/lib/salon-reservable";
 import {
@@ -140,6 +141,7 @@ export default function ClienteCitasPage() {
   const [confirmAction, setConfirmAction] = useState<AccionConfirmacion | null>(null);
   // Efectivo por omisión (decisión del 2026-12-02); la tarjeta se elige a propósito
   const [formaDePago, setFormaDePago] = useState<FormaDePago>("cash");
+  useEfectivoAlVolver(setFormaDePago, setIsSubmitting);
   const [pagandoId, setPagandoId] = useState<string | null>(null);
 
   const [form, setForm] = useState({
@@ -593,7 +595,9 @@ export default function ClienteCitasPage() {
             {en ? "Schedule appointment" : "Agendar cita"}
           </h3>
 
-          <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
+          <form className="mt-5" onSubmit={handleSubmit}>
+            {/* Mientras se envía la reserva no se cambia nada de lo que se mandó (salón, servicio, horario, pago) */}
+            <fieldset disabled={isSubmitting} className="min-w-0 space-y-4">
             <div>
               <label htmlFor="cita-negocio" className="mb-1.5 block text-xs font-medium text-zinc-600">
                 {t("appointments.business")}
@@ -712,6 +716,7 @@ export default function ClienteCitasPage() {
               hayServicio={form.serviceId !== ""}
               elegida={formaDePago}
               onCambiar={setFormaDePago}
+              bloqueada={isSubmitting}
               language={LANG}
             />
 
@@ -759,6 +764,7 @@ export default function ClienteCitasPage() {
                     ? "Schedule appointment"
                     : "Agendar cita"}
             </button>
+            </fieldset>
           </form>
         </article>
 
