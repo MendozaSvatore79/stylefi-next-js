@@ -1,11 +1,15 @@
-/** Aviso de cómo se paga mientras no haya cobro en línea. */
+/** Aviso de cómo se paga: en el salón por omisión y con tarjeta solo si el salón la acepta (texto del 2026-12-12). */
 import { describe, expect, it } from "vitest";
 
 import { AVISO_PAGOS } from "@/lib/pagos-en-linea";
 
 describe("AVISO_PAGOS", () => {
-  it("dice que se paga en el salón, en los dos idiomas", () => {
-    expect(AVISO_PAGOS.es).toBe("Los pagos en línea llegarán pronto. Por ahora pagas en el salón.");
-    expect(AVISO_PAGOS.en).toContain("pay at the salon");
+  it("dice que se paga en el salón y que la tarjeta depende del salón, en los dos idiomas", () => {
+    expect(AVISO_PAGOS.es).toBe(
+      "Pagas en el salón al terminar tu cita. Si el salón acepta tarjeta, también puedes pagar al reservar.",
+    );
+    expect(AVISO_PAGOS.en).toBe(
+      "You pay at the salon when your appointment ends. If the salon accepts card, you can also pay when you book.",
+    );
   });
 });
