@@ -38,6 +38,11 @@ describe("textos de pago: en el salón por omisión, tarjeta solo si el salón l
     expect(es).toMatch(/si el salón (la )?acepta|Si el salón acepta tarjeta/);
     expect(en).toMatch(/at the salon/);
     expect(en).toMatch(/if the salon accepts/i);
+    // Lo que depende del salón es la tarjeta: tiene que nombrarla, y el efectivo no se ofrece «al reservar»
+    expect(es).toContain("tarjeta");
+    expect(en).toMatch(/\bcard\b/);
+    expect(es).not.toMatch(/efectivo/i);
+    expect(en).not.toMatch(/\bcash\b/i);
     for (const texto of [es, en]) {
       expect(texto).not.toMatch(/Stripe|método|method|wallet|saldo|monedero|balance|pronto|soon/i);
     }
