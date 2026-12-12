@@ -712,6 +712,7 @@ export default function ClienteCitasPage() {
               hayServicio={form.serviceId !== ""}
               elegida={formaDePago}
               onCambiar={setFormaDePago}
+              bloqueada={isSubmitting}
               language={LANG}
             />
 

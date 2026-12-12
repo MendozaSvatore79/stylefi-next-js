@@ -744,6 +744,7 @@ export default function SalonModal({
                           hayServicio={selectedService !== null}
                           elegida={formaDePago}
                           onCambiar={setFormaDePago}
+                          bloqueada={isBooking}
                           language={language === "en" ? "en" : "es"}
                         />
                       </>

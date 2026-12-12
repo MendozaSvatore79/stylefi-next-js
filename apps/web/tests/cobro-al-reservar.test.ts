@@ -38,6 +38,17 @@ describe.each(Object.entries(PANTALLAS_QUE_RESERVAN))("%s", (_nombre, ruta) => {
     );
   });
 
+  it("mientras se envía la reserva, la forma de pago no se puede cambiar (lo que se ve es lo que sale)", () => {
+    // El selector recibe el mismo estado que se enciende justo antes de mandar la reserva
+    const bloqueo = fuente.match(/<FormaDePagoCita[^>]*?\sbloqueada=\{(\w+)\}/);
+    expect(bloqueo).not.toBeNull();
+    const estado = bloqueo![1];
+    const encender = `set${estado[0].toUpperCase()}${estado.slice(1)}(true);`;
+    expect(fuente).toMatch(
+      new RegExp(`${encender.replace(/[()]/g, "\\$&")}\\s*try \\{\\s*const response = await api\\("/api/client/appointments"`),
+    );
+  });
+
   it("solo navega al enlace que pasó por urlDePagoSegura", () => {
     expect(fuente).toContain("despuesDeReservar(formaAEnviar, payload)");
     expect(fuente.match(/window\.location\.assign\(([^)]*)\)/g)?.every((l) => /siguiente\.url|\(url\)/.test(l))).toBe(true);
@@ -90,6 +101,11 @@ describe("selector de forma de pago", () => {
   it("la política de reembolsos solo se muestra con la tarjeta marcada (con efectivo no hay pago que devolver)", () => {
     expect(fuente).toContain('enviada === "card" ? TEXTOS.politica[language] : null');
     expect(fuente).not.toContain(": TEXTOS.politica[language]}</p>");
+  });
+
+  it("bloqueada desactiva las dos opciones", () => {
+    expect(fuente).toContain("bloqueada: boolean;");
+    expect(fuente).toContain("<fieldset disabled={bloqueada}>");
   });
 
   it("sin tarjeta en el salón muestra solo el pago en el salón", () => {
