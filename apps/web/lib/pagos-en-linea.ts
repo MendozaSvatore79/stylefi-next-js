@@ -1,7 +1,8 @@
 /**
- * Aviso de cómo se paga: exclusivamente en línea mediante Stripe Checkout.
+ * Aviso de cómo se paga: en el salón. No hay monedero ni tarjetas guardadas (decisión del 2026-12-01: solo Stripe y
+ * efectivo); el cobro con Stripe Checkout llegará después y apagado hasta que se decida encenderlo.
  */
 export const AVISO_PAGOS = {
-  es: "Todas las citas se pagan en línea con Stripe de forma segura al reservar.",
-  en: "All appointments are paid securely online with Stripe when booking.",
+  es: "Los pagos en línea llegarán pronto. Por ahora pagas en el salón.",
+  en: "Online payments are coming soon. For now, you pay at the salon.",
 };

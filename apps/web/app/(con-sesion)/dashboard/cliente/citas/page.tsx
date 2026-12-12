@@ -138,8 +138,8 @@ export default function ClienteCitasPage() {
   const [deletingAppointmentId, setDeletingAppointmentId] = useState<string | null>(null);
   const [isClearingPastHistory, setIsClearingPastHistory] = useState(false);
   const [confirmAction, setConfirmAction] = useState<AccionConfirmacion | null>(null);
-  // Todas las citas se pagan en línea con Stripe
-  const [formaDePago, setFormaDePago] = useState<FormaDePago>("card");
+  // Efectivo por omisión (decisión del 2026-12-02); la tarjeta se elige a propósito
+  const [formaDePago, setFormaDePago] = useState<FormaDePago>("cash");
   const [pagandoId, setPagandoId] = useState<string | null>(null);
 
   const [form, setForm] = useState({
@@ -518,7 +518,8 @@ export default function ClienteCitasPage() {
       if (!response.ok) throw new Error(payload.error ?? copy.scheduleErrorMsg);
 
       const siguiente = despuesDeReservar(formaAEnviar, payload);
-      setFormaDePago("card");
+      // La próxima reserva empieza otra vez en efectivo, también si vuelve de Stripe con «Atrás» (página restaurada)
+      setFormaDePago("cash");
       if (siguiente.tipo === "ir-a-pagar") {
         showToast({
           type: "info",
@@ -568,6 +569,9 @@ export default function ClienteCitasPage() {
   const aceptaTarjeta = negocioElegido?.acepta_tarjeta === true;
   const conTarjeta = tarjetaDisponible(aceptaTarjeta, form.serviceId ? form.totalAmount : null);
   const formaAEnviar = formaDePagoAEnviar(formaDePago, conTarjeta);
+  // Si el servicio deja la tarjeta fuera (mínimo, otro salón), la elección vuelve a efectivo de verdad: así no
+  // reaparece marcada la tarjeta al volver a un servicio que sí llega al mínimo
+  if (!conTarjeta && formaDePago !== "cash") setFormaDePago("cash");
   const citaPorCancelar =
     confirmAction?.tipo === "cancelar" ? appointments.find((a) => a.id === confirmAction.appointmentId) : undefined;
 

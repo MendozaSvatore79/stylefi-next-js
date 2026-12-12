@@ -22,7 +22,6 @@ const TEXTOS_HORARIOS = {
     en: "Could not load availability. Try another date or refresh.",
   },
   disponibles: { es: "Horarios disponibles", en: "Available times" },
-  horarioSalon: { es: "Horario del salón", en: "Salon hours" },
   minCadaUno: { es: "min", en: "min" },
   ocupado: { es: "Ocupado", en: "Taken" },
   seleccionado: { es: "Horario seleccionado", en: "Selected time" },
@@ -61,13 +60,10 @@ export default function TimeSlotPicker({
   const [loadError, setLoadError] = useState(false);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [duration, setDuration] = useState(serviceDuration);
-  const [branchHours, setBranchHours] = useState<{ open: string; close: string } | null>(null);
 
   const faltanDatos = !businessUserId || !serviceId || !selectedDate;
 
   useEffect(() => {
-    setSelectedTime(null);
-    setBranchHours(null);
     if (!businessUserId || !serviceId || !selectedDate) {
       return;
     }
@@ -86,17 +82,12 @@ export default function TimeSlotPicker({
           setLoadError(true);
           return;
         }
-        const payload = (await response.json()) as {
-          slots: Slot[];
-          serviceDuration?: number;
-          branchHours?: { open: string; close: string } | null;
-        };
+        const payload = (await response.json()) as { slots: Slot[]; serviceDuration?: number };
         if (!vigente) {
           return;
         }
         setSlots(payload.slots ?? []);
         setDuration(payload.serviceDuration ?? serviceDuration);
-        setBranchHours(payload.branchHours ?? null);
       } catch {
         if (vigente) {
           setLoadError(true);
@@ -162,10 +153,9 @@ export default function TimeSlotPicker({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-zinc-600">{TEXTOS_HORARIOS.disponibles[language]}</span>
         <span className="font-mono text-xs text-zinc-500 tabular-nums">
-          {branchHours ? `${TEXTOS_HORARIOS.horarioSalon[language]}: ${branchHours.open}–${branchHours.close} · ` : ""}
           {duration} {TEXTOS_HORARIOS.minCadaUno[language]}
         </span>
       </div>
