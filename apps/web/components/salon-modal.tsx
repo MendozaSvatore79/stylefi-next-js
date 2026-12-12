@@ -646,14 +646,16 @@ export default function SalonModal({
                   <button
                     type="button"
                     onClick={handleBackToProfile}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50"
+                    disabled={isBooking}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <ArrowLeft className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
                     {TEXTOS_MODAL.volver[language]}
                   </button>
                 </div>
 
-                <div className="mt-4 flex min-h-0 flex-col gap-4">
+                {/* Mientras se envía la reserva no se cambia nada de lo que se mandó: servicio, estilista, horario, pago ni volver */}
+                <fieldset disabled={isBooking} className="mt-4 flex min-h-0 min-w-0 flex-col gap-4">
                   <div>
                     <label className="mb-1.5 block text-xs font-medium text-zinc-600">{t("modal.service")}</label>
                     <select
@@ -772,7 +774,7 @@ export default function SalonModal({
                       <button
                         type="button"
                         onClick={handleBackToProfile}
-                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-4 text-sm font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50"
+                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-4 text-sm font-medium text-zinc-700 transition-colors duration-150 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <ArrowLeft className="size-4" strokeWidth={1.5} aria-hidden="true" />
                         {TEXTOS_MODAL.volver[language]}
@@ -791,7 +793,7 @@ export default function SalonModal({
                       </button>
                     </div>
                   </div>
-                </div>
+                </fieldset>
               </div>
             )}
           </div>

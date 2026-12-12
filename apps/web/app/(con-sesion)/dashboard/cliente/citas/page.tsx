@@ -595,7 +595,9 @@ export default function ClienteCitasPage() {
             {en ? "Schedule appointment" : "Agendar cita"}
           </h3>
 
-          <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
+          <form className="mt-5" onSubmit={handleSubmit}>
+            {/* Mientras se envía la reserva no se cambia nada de lo que se mandó (salón, servicio, horario, pago) */}
+            <fieldset disabled={isSubmitting} className="min-w-0 space-y-4">
             <div>
               <label htmlFor="cita-negocio" className="mb-1.5 block text-xs font-medium text-zinc-600">
                 {t("appointments.business")}
@@ -762,6 +764,7 @@ export default function ClienteCitasPage() {
                     ? "Schedule appointment"
                     : "Agendar cita"}
             </button>
+            </fieldset>
           </form>
         </article>
 

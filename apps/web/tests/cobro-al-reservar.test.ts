@@ -54,6 +54,20 @@ describe.each(Object.entries(PANTALLAS_QUE_RESERVAN))("%s", (_nombre, ruta) => {
     );
   });
 
+  it("mientras se envía la reserva, nada de lo que se mandó se puede cambiar (servicio, horario, pago)", () => {
+    // Un fieldset desactivado con el mismo estado envuelve los campos, el selector de pago y el botón de enviar: si el
+    // cliente cambiara de servicio, la pantalla mostraría otra forma de pago que la que salió
+    const estado = fuente.match(/<FormaDePagoCita[^>]*?\sbloqueada=\{(\w+)\}/)![1];
+    const inicio = fuente.indexOf(`<fieldset disabled={${estado}}`);
+    expect(inicio).toBeGreaterThan(0);
+    const fin = fuente.indexOf("</fieldset>", inicio);
+    const dentro = fuente.slice(inicio + 1, fin);
+    expect(dentro).toContain("<select");
+    expect(dentro).toContain("<FormaDePagoCita");
+    expect(dentro).toMatch(/type="submit"|onClick=\{\(\) => void handleSubmitBooking\(\)\}/);
+    expect(dentro).not.toContain("<fieldset");
+  });
+
   it("solo navega al enlace que pasó por urlDePagoSegura", () => {
     expect(fuente).toContain("despuesDeReservar(formaAEnviar, payload)");
     expect(fuente.match(/window\.location\.assign\(([^)]*)\)/g)?.every((l) => /siguiente\.url|\(url\)/.test(l))).toBe(true);
@@ -101,6 +115,22 @@ describe("efectivo al volver a la página (useEfectivoAlVolver)", () => {
     expect(fuente).toContain('window.addEventListener("pageshow", alMostrar);');
     expect(fuente).toContain('if (evento.persisted) setFormaDePago("cash");');
     expect(fuente).toContain('return () => window.removeEventListener("pageshow", alMostrar);');
+  });
+});
+
+describe("modal del salón: «Volver» mientras se envía la reserva", () => {
+  const fuente = leer("components/salon-modal.tsx");
+
+  it("todo botón «Volver» de la reserva queda desactivado (dentro del fieldset o con disabled={isBooking})", () => {
+    const inicio = fuente.indexOf("<fieldset disabled={isBooking}");
+    const fin = fuente.indexOf("</fieldset>", inicio);
+    const posiciones = [...fuente.matchAll(/onClick=\{handleBackToProfile\}/g)].map((m) => m.index!);
+    expect(posiciones.length).toBeGreaterThan(0);
+    for (const p of posiciones) {
+      const dentroDelFieldset = p > inicio && p < fin;
+      const conDisabled = /^onClick=\{handleBackToProfile\}\s*disabled=\{isBooking\}/.test(fuente.slice(p));
+      expect(dentroDelFieldset || conDisabled).toBe(true);
+    }
   });
 });
 
