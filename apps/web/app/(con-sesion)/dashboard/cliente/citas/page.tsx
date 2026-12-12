@@ -141,7 +141,7 @@ export default function ClienteCitasPage() {
   const [confirmAction, setConfirmAction] = useState<AccionConfirmacion | null>(null);
   // Efectivo por omisión (decisión del 2026-12-02); la tarjeta se elige a propósito
   const [formaDePago, setFormaDePago] = useState<FormaDePago>("cash");
-  useEfectivoAlVolver(setFormaDePago);
+  useEfectivoAlVolver(setFormaDePago, setIsSubmitting);
   const [pagandoId, setPagandoId] = useState<string | null>(null);
 
   const [form, setForm] = useState({

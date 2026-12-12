@@ -40,7 +40,13 @@ describe.each(Object.entries(PANTALLAS_QUE_RESERVAN))("%s", (_nombre, ruta) => {
 
   it("al restaurar la página desde la caché del navegador (volver de Stripe con «Atrás»), vuelve a efectivo", () => {
     // En el cuerpo del componente, junto al estado que reinicia (no en un helper sin llamar ni en un comentario)
-    expect(fuente).toMatch(/\n {2}const \[formaDePago, setFormaDePago\] = useState<FormaDePago>\("cash"\);\n {2}useEfectivoAlVolver\(setFormaDePago\);\n/);
+    const llamada = fuente.match(
+      /\n {2}const \[formaDePago, setFormaDePago\] = useState<FormaDePago>\("cash"\);\n {2}useEfectivoAlVolver\(setFormaDePago, (set\w+)\);\n/,
+    );
+    expect(llamada).not.toBeNull();
+    // Y termina el mismo envío que bloquea el formulario: si no, el botón de reservar seguiría desactivado
+    const estado = fuente.match(/<FormaDePagoCita[^>]*?\sbloqueada=\{(\w+)\}/)![1];
+    expect(llamada![1]).toBe(`set${estado[0].toUpperCase()}${estado.slice(1)}`);
   });
 
   it("mientras se envía la reserva, la forma de pago no se puede cambiar (lo que se ve es lo que sale)", () => {
@@ -111,9 +117,9 @@ describe("Mis citas", () => {
 describe("efectivo al volver a la página (useEfectivoAlVolver)", () => {
   const fuente = leer("lib/efectivo-al-volver.ts");
 
-  it("escucha pageshow y solo reinicia cuando la página viene de la caché", () => {
+  it("escucha pageshow y, solo si la página viene de la caché, vuelve a efectivo y termina el envío", () => {
     expect(fuente).toContain('window.addEventListener("pageshow", alMostrar);');
-    expect(fuente).toContain('if (evento.persisted) setFormaDePago("cash");');
+    expect(fuente).toMatch(/if \(!evento\.persisted\) return;\n\s*setFormaDePago\("cash"\);\n\s*setEnviando\(false\);/);
     expect(fuente).toContain('return () => window.removeEventListener("pageshow", alMostrar);');
   });
 });

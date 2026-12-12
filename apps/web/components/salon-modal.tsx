@@ -140,7 +140,7 @@ export default function SalonModal({
   const [bookingStep, setBookingStep] = useState<"details" | "payment">("details");
   // Efectivo por omisión (decisión del 2026-12-02); la tarjeta se elige a propósito
   const [formaDePago, setFormaDePago] = useState<FormaDePago>("cash");
-  useEfectivoAlVolver(setFormaDePago);
+  useEfectivoAlVolver(setFormaDePago, setIsBooking);
   const [requiresAuth, setRequiresAuth] = useState(false);
   const paymentSectionRef = useRef<HTMLDivElement | null>(null);
   const bookingScrollRef = useRef<HTMLDivElement | null>(null);
