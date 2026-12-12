@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CheckCircle2, QrCode, Star } from "lucide-react";
 
 import {
@@ -8,6 +8,37 @@ import {
   obtenerPaseQrCita,
   type QrPassData,
 } from "@/lib/experiencia";
+import { buildQrMatrix } from "@/lib/qr-svg";
+
+function QrCodeSvg({ value, label }: { value: string; label: string }) {
+  const { path, viewBoxSize } = useMemo(() => {
+    const matrix = buildQrMatrix(value);
+    const quietZone = 4;
+    const size = matrix.length;
+    const cmds: string[] = [];
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (matrix[r][c]) {
+          cmds.push(`M${c + quietZone},${r + quietZone}h1v1h-1z`);
+        }
+      }
+    }
+    return { path: cmds.join(""), viewBoxSize: size + quietZone * 2 };
+  }, [value]);
+
+  return (
+    <svg
+      role="img"
+      aria-label={label}
+      viewBox={`0 0 ${viewBoxSize} ${viewBoxSize}`}
+      shapeRendering="crispEdges"
+      className="size-28 shrink-0 rounded-lg border border-zinc-200 bg-white p-1"
+    >
+      <rect width={viewBoxSize} height={viewBoxSize} fill="#ffffff" />
+      <path d={path} fill="#18181b" />
+    </svg>
+  );
+}
 
 export function PaseQrCita({ bookingId }: { bookingId: string }) {
   const [pass, setPass] = useState<QrPassData | null>(null);
@@ -43,17 +74,11 @@ export function PaseQrCita({ bookingId }: { bookingId: string }) {
     );
   }
 
-  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=6&data=${encodeURIComponent(pass.qrPayload)}`;
-
   return (
     <div className="mt-2 flex flex-wrap items-center gap-4 rounded-xl border border-zinc-200 bg-zinc-50 p-4">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={qrImageUrl}
-        alt={`Código QR ${pass.checkinCode}`}
-        width={120}
-        height={120}
-        className="size-28 rounded-lg border border-zinc-200 bg-white p-1"
+      <QrCodeSvg
+        value={pass.qrPayload}
+        label={`Código QR ${pass.checkinCode}`}
       />
       <div className="min-w-0 flex-1 space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
