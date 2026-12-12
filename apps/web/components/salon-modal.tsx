@@ -11,6 +11,7 @@ import { useToast } from "@/components/toast";
 import { fechaLocal } from "@stylefi/shared";
 import { api, urlArchivo } from "@/lib/api";
 import { despuesDeReservar, formaDePagoAEnviar, tarjetaDisponible, type FormaDePago } from "@/lib/cobro-de-cita";
+import { useEfectivoAlVolver } from "@/lib/efectivo-al-volver";
 import { useBloquearScrollDeFondo } from "@/lib/bloquear-scroll";
 import { horarioAnterior, leerHorario, resumenHorario } from "@/lib/horario";
 import { useLanguage } from "@/lib/language-context";
@@ -139,6 +140,7 @@ export default function SalonModal({
   const [bookingStep, setBookingStep] = useState<"details" | "payment">("details");
   // Efectivo por omisión (decisión del 2026-12-02); la tarjeta se elige a propósito
   const [formaDePago, setFormaDePago] = useState<FormaDePago>("cash");
+  useEfectivoAlVolver(setFormaDePago);
   const [requiresAuth, setRequiresAuth] = useState(false);
   const paymentSectionRef = useRef<HTMLDivElement | null>(null);
   const bookingScrollRef = useRef<HTMLDivElement | null>(null);
@@ -744,6 +746,7 @@ export default function SalonModal({
                           hayServicio={selectedService !== null}
                           elegida={formaDePago}
                           onCambiar={setFormaDePago}
+                          bloqueada={isBooking}
                           language={language === "en" ? "en" : "es"}
                         />
                       </>

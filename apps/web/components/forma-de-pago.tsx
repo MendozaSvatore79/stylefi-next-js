@@ -33,6 +33,7 @@ export default function FormaDePagoCita({
   hayServicio,
   elegida,
   onCambiar,
+  bloqueada,
   language,
 }: {
   aceptaTarjeta: boolean;
@@ -42,6 +43,8 @@ export default function FormaDePagoCita({
   hayServicio: boolean;
   elegida: FormaDePago;
   onCambiar: (forma: FormaDePago) => void;
+  /** Mientras se envía la reserva: la forma que sale ya quedó fijada, así que no se deja cambiar lo que se ve. */
+  bloqueada: boolean;
   language: "es" | "en";
 }) {
   if (!aceptaTarjeta) {
@@ -66,7 +69,7 @@ export default function FormaDePagoCita({
   const aviso = !disponible && hayServicio ? TEXTOS.minimo[language] : enviada === "card" ? TEXTOS.politica[language] : null;
 
   return (
-    <fieldset>
+    <fieldset disabled={bloqueada}>
       <legend className="mb-1.5 text-xs font-medium text-zinc-600">{TEXTOS.titulo[language]}</legend>
       <div className="grid gap-2 sm:grid-cols-2">
         {opciones.map(({ valor, titulo, detalle, Icono, activa }) => {

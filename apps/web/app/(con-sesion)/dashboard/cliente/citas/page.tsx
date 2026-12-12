@@ -42,6 +42,7 @@ import {
   urlDePagoSegura,
   type FormaDePago,
 } from "@/lib/cobro-de-cita";
+import { useEfectivoAlVolver } from "@/lib/efectivo-al-volver";
 import { useLanguage } from "@/lib/language-context";
 import { esReservable } from "@/lib/salon-reservable";
 import {
@@ -140,6 +141,7 @@ export default function ClienteCitasPage() {
   const [confirmAction, setConfirmAction] = useState<AccionConfirmacion | null>(null);
   // Efectivo por omisión (decisión del 2026-12-02); la tarjeta se elige a propósito
   const [formaDePago, setFormaDePago] = useState<FormaDePago>("cash");
+  useEfectivoAlVolver(setFormaDePago);
   const [pagandoId, setPagandoId] = useState<string | null>(null);
 
   const [form, setForm] = useState({
@@ -712,6 +714,7 @@ export default function ClienteCitasPage() {
               hayServicio={form.serviceId !== ""}
               elegida={formaDePago}
               onCambiar={setFormaDePago}
+              bloqueada={isSubmitting}
               language={LANG}
             />
 
