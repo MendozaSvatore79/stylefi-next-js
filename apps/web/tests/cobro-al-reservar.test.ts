@@ -38,6 +38,11 @@ describe.each(Object.entries(PANTALLAS_QUE_RESERVAN))("%s", (_nombre, ruta) => {
     );
   });
 
+  it("al restaurar la página desde la caché del navegador (volver de Stripe con «Atrás»), vuelve a efectivo", () => {
+    // En el cuerpo del componente, junto al estado que reinicia (no en un helper sin llamar ni en un comentario)
+    expect(fuente).toMatch(/\n {2}const \[formaDePago, setFormaDePago\] = useState<FormaDePago>\("cash"\);\n {2}useEfectivoAlVolver\(setFormaDePago\);\n/);
+  });
+
   it("mientras se envía la reserva, la forma de pago no se puede cambiar (lo que se ve es lo que sale)", () => {
     // El selector recibe el mismo estado que se enciende justo antes de mandar la reserva
     const bloqueo = fuente.match(/<FormaDePagoCita[^>]*?\sbloqueada=\{(\w+)\}/);
@@ -86,6 +91,16 @@ describe("Mis citas", () => {
 
   it("muestra el estado del pago de cada cita", () => {
     expect(fuente).toContain("etiquetaDelPago(appointment, LANG)");
+  });
+});
+
+describe("efectivo al volver a la página (useEfectivoAlVolver)", () => {
+  const fuente = leer("lib/efectivo-al-volver.ts");
+
+  it("escucha pageshow y solo reinicia cuando la página viene de la caché", () => {
+    expect(fuente).toContain('window.addEventListener("pageshow", alMostrar);');
+    expect(fuente).toContain('if (evento.persisted) setFormaDePago("cash");');
+    expect(fuente).toContain('return () => window.removeEventListener("pageshow", alMostrar);');
   });
 });
 
