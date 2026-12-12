@@ -3,6 +3,8 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { MONTO_MINIMO_TARJETA } from "@/lib/cobro-de-cita";
+
 const leer = (archivo: string) => readFileSync(path.resolve(import.meta.dirname, "..", archivo), "utf8");
 const panelCliente = leer("app/(con-sesion)/dashboard/cliente/page.tsx");
 const idioma = leer("lib/language-context.tsx");
@@ -39,6 +41,11 @@ describe("textos de pago: en el salón por omisión, tarjeta solo si el salón l
     for (const texto of [es, en]) {
       expect(texto).not.toMatch(/Stripe|método|method|wallet|saldo|monedero|balance|pronto|soon/i);
     }
+  });
+
+  it("el paso 3 de la guía da el mínimo para pagar con tarjeta, el mismo que usa la reserva (ES y EN)", () => {
+    expect(valor("onboarding.client.step3.desc", "es")).toContain(`(servicios de $${MONTO_MINIMO_TARJETA} o más)`);
+    expect(valor("onboarding.client.step3.desc", "en")).toContain(`(services of $${MONTO_MINIMO_TARJETA} or more)`);
   });
 
   it.each(["tip.client.body", "onboarding.client.step3.title", "onboarding.client.step4.desc"])(
