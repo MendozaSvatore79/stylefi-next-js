@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowRight, CalendarCheck2, Check, Store } from "lucide-react";
 
+import { LealtadYEsperaClienteWidgets } from "@/components/crecimiento-cliente-widgets";
 import PlatformOnboardingModal from "@/components/platform-onboarding-modal";
 import RepetirUltimaCita from "@/components/repetir-ultima-cita";
 import { EmptyState, ErrorState, PageHeader, SkeletonBlock, StatCard } from "@/components/ui/estado-interfaz";
@@ -286,6 +287,8 @@ export default function ClienteDashboardPage() {
           </article>
         </div>
       </div>
+
+      <LealtadYEsperaClienteWidgets />
 
       <RepetirUltimaCita />
 
