@@ -1,10 +1,14 @@
 /** Validación de formularios y ruta activa del menú (escritas sin correr, regla de ahorro de Eric). */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { rutaActiva } from "@/lib/ruta-activa";
 import {
   errorCodigoPostal,
   errorCorreo,
+  errorPrecioDeServicio,
   errorRango,
   errorTelefono,
   errorTexto,
@@ -66,4 +70,26 @@ describe("ruta activa del menú", () => {
     expect(rutaActiva("/dashboard/admin/soporte/1", "/dashboard/admin/soporte", "/dashboard/admin")).toBe(true);
     expect(rutaActiva("/dashboard/admin/soporte-x", "/dashboard/admin/soporte", "/dashboard/admin")).toBe(false);
   });
+});
+
+describe("precio de un servicio: mínimo $10, el de cobrar con tarjeta (solo Stripe, 2026-12-12)", () => {
+  it("pide al menos $10 con el texto aprobado; vacío, inválido o sobre el máximo, como antes", () => {
+    expect(errorPrecioDeServicio("10", "es")).toBeNull();
+    expect(errorPrecioDeServicio("250.00", "en")).toBeNull();
+    expect(errorPrecioDeServicio("9.99", "es")).toBe("El precio debe ser de $10 o más: es el mínimo para cobrar con tarjeta.");
+    expect(errorPrecioDeServicio("0.5", "en")).toBe("The price must be $10 or more: it's the minimum for card payments.");
+    expect(errorPrecioDeServicio("", "es")).toBe("El precio es obligatorio.");
+    expect(errorPrecioDeServicio("0", "es")).toBe("El precio debe ser mayor a 0 y de máximo 100000.");
+    expect(errorPrecioDeServicio("100001", "es")).toBe("El precio debe ser mayor a 0 y de máximo 100000.");
+  });
+
+  it.each(["app/(con-sesion)/dashboard/negocio/servicios/page.tsx", "components/editar-servicio.tsx"])(
+    "%s valida con errorPrecioDeServicio y el campo no baja de $10",
+    (ruta) => {
+      const fuente = readFileSync(path.resolve(import.meta.dirname, "..", ruta), "utf8");
+      expect(fuente).toMatch(/errorPrecioDeServicio\(form\.price, \w+\)/);
+      expect(fuente).not.toMatch(/errorRango\(form\.price/);
+      expect(fuente).toMatch(/type="number"\s+min=\{MONTO_MINIMO_TARJETA\}\s+max=\{PRECIO_MAXIMO\}/);
+    },
+  );
 });

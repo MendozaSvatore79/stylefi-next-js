@@ -11,9 +11,11 @@ import { EmptyState, PageHeader, SkeletonBlock } from "@/components/ui/estado-in
 import { useToast } from "@/components/toast";
 import { api } from "@/lib/api";
 import { useLanguage } from "@/lib/language-context";
+import { MONTO_MINIMO_TARJETA } from "@/lib/cobro-de-cita";
 import {
   DURACION_MAXIMA,
   DURACION_MINIMA,
+  errorPrecioDeServicio,
   errorRango,
   errorTexto,
   errorUrl,
@@ -114,7 +116,7 @@ export default function NegocioServiciosPage() {
     const errorDeCampos = primerError(
       errorTexto(form.serviceName, { es: "El nombre del servicio", en: "The service name" }, LIMITES.nombreCorto, language, { obligatorio: true }),
       errorTexto(form.description, { es: "La descripción", en: "The description" }, LIMITES.descripcion, language, { multilinea: true }),
-      errorRango(form.price, { es: "El precio", en: "The price" }, 0, PRECIO_MAXIMO, language, { obligatorio: true, minimoExclusivo: true }),
+      errorPrecioDeServicio(form.price, language),
       errorRango(form.durationMinutes, { es: "La duración", en: "The duration" }, DURACION_MINIMA, DURACION_MAXIMA, language, { entero: true }),
       errorUrl(form.imageUrl, { es: "La URL de la imagen", en: "The image URL" }, language, { soloHttps: true }),
     );
@@ -269,7 +271,7 @@ export default function NegocioServiciosPage() {
               <Campo etiqueta={en ? "Price (MXN)" : "Precio (MXN)"}>
                 <input
                   type="number"
-                  min="0.01"
+                  min={MONTO_MINIMO_TARJETA}
                   max={PRECIO_MAXIMO}
                   step="0.01"
                   value={form.price}

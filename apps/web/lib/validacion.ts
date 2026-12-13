@@ -1,3 +1,5 @@
+import { MONTO_MINIMO_TARJETA } from "@/lib/cobro-de-cita";
+
 /**
  * Límites y formatos de los formularios (decisiones de producto, 2026-11-14). Mismos valores que el backend
  * (synova-backend/src/comun/validacion.ts), que vuelve a validar todo: si cambia uno, cambian los dos.
@@ -113,6 +115,21 @@ export function errorRango(
   if (bajo || n > max) {
     if (o.minimoExclusivo) return en ? `${campo.en} must be greater than ${min} and at most ${max}.` : `${campo.es} debe ser mayor a ${min} y de máximo ${max}.`;
     return en ? `${campo.en} must be between ${min} and ${max}.` : `${campo.es} debe estar entre ${min} y ${max}.`;
+  }
+  return null;
+}
+
+/**
+ * Precio de un servicio: obligatorio, hasta PRECIO_MAXIMO y de al menos el mínimo para cobrar con tarjeta, porque las
+ * citas solo se pagan con tarjeta en Stripe (decisión de Eric, 2026-12-12). El backend debería validar lo mismo.
+ */
+export function errorPrecioDeServicio(valor: string, idioma: Idioma): string | null {
+  const error = errorRango(valor, { es: "El precio", en: "The price" }, 0, PRECIO_MAXIMO, idioma, { obligatorio: true, minimoExclusivo: true });
+  if (error) return error;
+  if (Number(valor.trim()) < MONTO_MINIMO_TARJETA) {
+    return idioma === "en"
+      ? `The price must be $${MONTO_MINIMO_TARJETA} or more: it's the minimum for card payments.`
+      : `El precio debe ser de $${MONTO_MINIMO_TARJETA} o más: es el mínimo para cobrar con tarjeta.`;
   }
   return null;
 }
