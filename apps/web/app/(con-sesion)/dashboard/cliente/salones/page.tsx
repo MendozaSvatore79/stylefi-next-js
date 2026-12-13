@@ -7,7 +7,7 @@ import SalonModal from "@/components/salon-modal";
 import { EmptyState, ErrorState, PageHeader, SkeletonBlock } from "@/components/ui/estado-interfaz";
 import { useToast } from "@/components/toast";
 import { useLanguage } from "@/lib/language-context";
-import { esReservable } from "@/lib/salon-reservable";
+import { esReservable, motivoNoReservable } from "@/lib/salon-reservable";
 import { api, urlArchivo } from "@/lib/api";
 
 type Business = {
@@ -24,6 +24,8 @@ type Business = {
   state?: string | null;
   image_url: string;
   reservable?: boolean;
+  /** El salón tiene su cuenta de Stripe activa: sin ella no se puede reservar (solo se paga con tarjeta). */
+  acepta_tarjeta?: boolean;
 };
 
 type FavoriteBusiness = {
@@ -378,9 +380,9 @@ export default function SalonesPage() {
                       <span className="truncate">{getLocationSummary(business)}</span>
                     </div>
 
-                    {!esReservable(business) ? (
+                    {motivoNoReservable(business) ? (
                       <p className="mt-3 w-fit rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
-                        {t("salons.noSchedule")}
+                        {motivoNoReservable(business) === "sin-stripe" ? t("salons.noOnlineBooking") : t("salons.noSchedule")}
                       </p>
                     ) : null}
 
@@ -400,7 +402,7 @@ export default function SalonesPage() {
         <SalonModal
           businessId={selectedBusiness}
           initialBranchId={selectedBranchId}
-          reservable={esReservable(businesses.find((b) => b.id === selectedBusiness))}
+          noReservable={motivoNoReservable(businesses.find((b) => b.id === selectedBusiness))}
           onClose={() => {
             setSelectedBusiness(null);
             setSelectedBranchId(null);

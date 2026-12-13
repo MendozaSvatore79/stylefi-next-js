@@ -12,6 +12,7 @@ import { fechaLocal } from "@stylefi/shared";
 import { api, urlArchivo } from "@/lib/api";
 import { despuesDeReservar, formaDePagoAEnviar, tarjetaDisponible, type FormaDePago } from "@/lib/cobro-de-cita";
 import { useEfectivoAlVolver } from "@/lib/efectivo-al-volver";
+import type { MotivoNoReservable } from "@/lib/salon-reservable";
 import { useBloquearScrollDeFondo } from "@/lib/bloquear-scroll";
 import { horarioAnterior, leerHorario, resumenHorario } from "@/lib/horario";
 import { useLanguage } from "@/lib/language-context";
@@ -114,12 +115,13 @@ export default function SalonModal({
   businessId,
   initialBranchId = null,
   onClose,
-  reservable = true,
+  noReservable = null,
 }: {
   businessId: string;
   initialBranchId?: string | null;
   onClose: () => void;
-  reservable?: boolean;
+  /** Por qué no se puede reservar este salón (sin horarios o sin Stripe), o null si sí se puede. */
+  noReservable?: MotivoNoReservable | null;
 }) {
   const router = useRouter();
   const { status } = useSesion();
@@ -620,7 +622,7 @@ export default function SalonModal({
                   >
                     {t("modal.closeButton")}
                   </button>
-                  {reservable ? (
+                  {noReservable === null ? (
                     <button
                       onClick={handleAgendar}
                       className="h-10 rounded-lg bg-zinc-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-zinc-800"
@@ -629,7 +631,7 @@ export default function SalonModal({
                     </button>
                   ) : (
                     <p role="status" className="flex items-center justify-center rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
-                      {t("salons.noScheduleDesc")}
+                      {noReservable === "sin-stripe" ? t("salons.noOnlineBooking") : t("salons.noScheduleDesc")}
                     </p>
                   )}
                 </div>
