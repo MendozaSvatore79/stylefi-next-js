@@ -1,16 +1,17 @@
-/** Cobro de citas con tarjeta: qué se ofrece, a dónde se manda al cliente y qué se le explica del reembolso. */
+/** Cobro de citas solo con tarjeta: cuándo se puede reservar, a dónde se manda al cliente y qué se le explica del reembolso. */
 import { describe, expect, it } from "vitest";
 
 import {
   avisoAntesDeCancelar,
   avisoDeCambioDeEstilista,
   avisoTrasCancelar,
+  cobroDelServicio,
   despuesDeReservar,
   etiquetaDelPago,
-  formaDePagoAEnviar,
+  PAGO_AL_RESERVAR,
   reembolsoAlCancelar,
   regresoDeStripe,
-  tarjetaDisponible,
+  sePuedeReservar,
   urlDePagoSegura,
 } from "@/lib/cobro-de-cita";
 
@@ -24,22 +25,35 @@ const pagada = (horasALaCita: number, plazoEnHoras = horasALaCita - 24) => ({
   refund_deadline: enHoras(plazoEnHoras),
 });
 
-describe("tarjetaDisponible", () => {
-  it("solo si el salón la acepta y el servicio cuesta al menos $10", () => {
-    expect(tarjetaDisponible(true, "250.00")).toBe(true);
-    expect(tarjetaDisponible(true, 10)).toBe(true);
-    expect(tarjetaDisponible(true, 9.99)).toBe(false);
-    expect(tarjetaDisponible(false, 250)).toBe(false);
-    expect(tarjetaDisponible(undefined, 250)).toBe(false);
-    expect(tarjetaDisponible(true, null)).toBe(false);
+describe("cobroDelServicio", () => {
+  it("tarjeta desde $10, sin costo en $0 y bajo el mínimo entre ambos; null sin servicio o con precio inválido", () => {
+    expect(cobroDelServicio("250.00")).toBe("tarjeta");
+    expect(cobroDelServicio(10)).toBe("tarjeta");
+    expect(cobroDelServicio("10.00")).toBe("tarjeta");
+    expect(cobroDelServicio(9.99)).toBe("bajo-el-minimo");
+    expect(cobroDelServicio("0.01")).toBe("bajo-el-minimo");
+    expect(cobroDelServicio(0)).toBe("sin-costo");
+    expect(cobroDelServicio("0.00")).toBe("sin-costo");
+    expect(cobroDelServicio(null)).toBeNull();
+    expect(cobroDelServicio(undefined)).toBeNull();
+    expect(cobroDelServicio("")).toBeNull();
+    expect(cobroDelServicio("abc")).toBeNull();
+    expect(cobroDelServicio(-5)).toBeNull();
   });
 });
 
-describe("formaDePagoAEnviar", () => {
-  it("efectivo salvo que se elija tarjeta y siga disponible", () => {
-    expect(formaDePagoAEnviar("card", true)).toBe("card");
-    expect(formaDePagoAEnviar("card", false)).toBe("cash");
-    expect(formaDePagoAEnviar("cash", true)).toBe("cash");
+describe("sePuedeReservar", () => {
+  it("solo con Stripe en el salón y un servicio con tarjeta o sin costo", () => {
+    expect(sePuedeReservar(true, "tarjeta")).toBe(true);
+    expect(sePuedeReservar(true, "sin-costo")).toBe(true);
+    expect(sePuedeReservar(true, "bajo-el-minimo")).toBe(false);
+    expect(sePuedeReservar(true, null)).toBe(false);
+    expect(sePuedeReservar(false, "tarjeta")).toBe(false);
+    expect(sePuedeReservar(undefined, "tarjeta")).toBe(false);
+  });
+
+  it("siempre se manda la tarjeta, nunca efectivo ni monedero", () => {
+    expect(PAGO_AL_RESERVAR).toBe("card");
   });
 });
 
@@ -147,17 +161,20 @@ describe("regresoDeStripe", () => {
 
 describe("despuesDeReservar", () => {
   it("con tarjeta y enlace de Stripe: a pagar", () => {
-    expect(despuesDeReservar("card", { checkoutUrl: "https://checkout.stripe.com/c/pay/cs_1" })).toEqual({
+    expect(despuesDeReservar("tarjeta", { checkoutUrl: "https://checkout.stripe.com/c/pay/cs_1" })).toEqual({
       tipo: "ir-a-pagar",
       url: "https://checkout.stripe.com/c/pay/cs_1",
     });
   });
   it("con tarjeta y sin enlace válido: no se navega", () => {
-    expect(despuesDeReservar("card", {})).toEqual({ tipo: "pago-sin-enlace" });
-    expect(despuesDeReservar("card", { checkoutUrl: "https://evil.example" })).toEqual({ tipo: "pago-sin-enlace" });
+    expect(despuesDeReservar("tarjeta", {})).toEqual({ tipo: "pago-sin-enlace" });
+    expect(despuesDeReservar("tarjeta", { checkoutUrl: "https://evil.example" })).toEqual({ tipo: "pago-sin-enlace" });
+    // Solo «sin costo» se da por reservada: cualquier otro caso espera el pago
+    expect(despuesDeReservar(null, {})).toEqual({ tipo: "pago-sin-enlace" });
+    expect(despuesDeReservar("bajo-el-minimo", {})).toEqual({ tipo: "pago-sin-enlace" });
   });
-  it("en efectivo: la cita ya quedó, aunque venga un enlace", () => {
-    expect(despuesDeReservar("cash", { checkoutUrl: "https://checkout.stripe.com/c/pay/cs_1" })).toEqual({
+  it("sin costo: la cita ya quedó, aunque venga un enlace", () => {
+    expect(despuesDeReservar("sin-costo", { checkoutUrl: "https://checkout.stripe.com/c/pay/cs_1" })).toEqual({
       tipo: "reservada",
     });
   });

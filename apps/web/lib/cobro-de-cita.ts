@@ -1,11 +1,10 @@
 /**
- * Cobro de citas con tarjeta al reservar (decisiones del 2026-12-01 y 2026-12-02): Stripe Checkout en la cuenta del
- * salón, solo si el salón la tiene activa; el efectivo siempre está y es la opción por omisión. El backend decide y
- * vuelve a revisar todo; aquí solo se explica al cliente lo que va a pasar.
+ * Cobro de citas al reservar: solo con tarjeta en Stripe Checkout (decisión de Eric, 2026-12-12; ya no hay pago en el
+ * salón). Solo se reserva en salones con su cuenta de Stripe activa. El backend decide y vuelve a revisar todo; aquí
+ * solo se explica al cliente lo que va a pasar.
  */
 import { fechaHoraCita } from "@stylefi/shared";
 
-export type FormaDePago = "cash" | "card";
 export type EstadoDelPago = "por-pagar" | "vencida" | "pagada" | "reembolso-pendiente" | "reembolsada";
 type Idioma = "es" | "en";
 
@@ -14,14 +13,27 @@ export const MONTO_MINIMO_TARJETA = 10;
 /** Horas antes de la cita hasta las que el cliente que cancela recibe su dinero de vuelta. */
 export const REEMBOLSO_CLIENTE_HORAS = 24;
 
-/** Si se ofrece pagar con tarjeta: el salón la acepta y el servicio llega al mínimo de Stripe. */
-export function tarjetaDisponible(aceptaTarjeta: boolean | undefined, precio: number | string | null | undefined) {
-  return aceptaTarjeta === true && Number(precio) >= MONTO_MINIMO_TARJETA;
+/** Lo que se manda como `paymentProvider` al reservar: siempre la tarjeta (un servicio de $0 el backend lo deja sin cobro). */
+export const PAGO_AL_RESERVAR = "card";
+
+/**
+ * Cómo se cobra un servicio al reservar: con tarjeta; sin costo si vale $0 (el backend lo confirma sin cobro); o
+ * «bajo el mínimo» si vale menos que el mínimo de Stripe y no se puede reservar en línea. null si no hay servicio o su
+ * precio no es válido.
+ */
+export type CobroDelServicio = "tarjeta" | "sin-costo" | "bajo-el-minimo";
+
+export function cobroDelServicio(precio: number | string | null | undefined): CobroDelServicio | null {
+  if (precio === null || precio === undefined || precio === "") return null;
+  const monto = Number(precio);
+  if (!Number.isFinite(monto) || monto < 0) return null;
+  if (monto === 0) return "sin-costo";
+  return monto < MONTO_MINIMO_TARJETA ? "bajo-el-minimo" : "tarjeta";
 }
 
-/** La forma de pago que se manda: la tarjeta solo si se eligió y sigue disponible; si no, efectivo. */
-export function formaDePagoAEnviar(elegida: FormaDePago, disponible: boolean): FormaDePago {
-  return elegida === "card" && disponible ? "card" : "cash";
+/** Si se puede mandar la reserva: el salón tiene Stripe y el servicio se cobra con tarjeta o no tiene costo. */
+export function sePuedeReservar(aceptaTarjeta: boolean | undefined, cobro: CobroDelServicio | null): boolean {
+  return aceptaTarjeta === true && (cobro === "tarjeta" || cobro === "sin-costo");
 }
 
 /**
@@ -52,7 +64,7 @@ type CitaConPago = {
 
 const pesos = (monto: string | number | null | undefined) => `$${Number(monto ?? 0).toFixed(2)} MXN`;
 
-/** Etiqueta del pago con tarjeta de una cita; null si se paga en el salón. */
+/** Etiqueta del pago con tarjeta de una cita; null si no tiene pago con tarjeta (sin costo, o de cuando se pagaba en el salón). */
 export function etiquetaDelPago(cita: CitaConPago, idioma: Idioma): string | null {
   const en = idioma === "en";
   switch (cita.payment_status) {
@@ -153,14 +165,14 @@ export function regresoDeStripe(pago: string | null): "listo" | "cancelado" | nu
 }
 
 /**
- * Qué hacer con la respuesta de reservar: si trae enlace de pago válido, ir a Stripe; si se pidió tarjeta y no hay
- * enlace válido, el apartado quedó en Mis citas para «Completar pago»; si no, la cita ya quedó (efectivo).
+ * Qué hacer con la respuesta de reservar: un servicio sin costo ya quedó reservado; si no, con enlace de pago válido se
+ * va a Stripe, y sin enlace válido el apartado quedó en Mis citas para «Completar pago».
  */
 export function despuesDeReservar(
-  forma: FormaDePago,
+  cobro: CobroDelServicio | null,
   respuesta: { checkoutUrl?: unknown },
 ): { tipo: "ir-a-pagar"; url: string } | { tipo: "pago-sin-enlace" } | { tipo: "reservada" } {
-  if (forma !== "card") return { tipo: "reservada" };
+  if (cobro === "sin-costo") return { tipo: "reservada" };
   const url = urlDePagoSegura(respuesta.checkoutUrl);
   return url ? { tipo: "ir-a-pagar", url } : { tipo: "pago-sin-enlace" };
 }

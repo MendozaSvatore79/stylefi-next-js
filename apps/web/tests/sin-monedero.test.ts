@@ -18,10 +18,10 @@ const PANTALLAS_QUE_RESERVAN = {
 describe.each(Object.entries(PANTALLAS_QUE_RESERVAN))("%s", (_nombre, ruta) => {
   const fuente = leer(ruta);
 
-  it("manda efectivo o tarjeta, nunca el monedero (formaDePagoAEnviar)", () => {
+  it("manda siempre la tarjeta, nunca efectivo ni el monedero (PAGO_AL_RESERVAR)", () => {
     expect(fuente.match(/paymentProvider:/g)).toEqual(["paymentProvider:"]);
-    expect(fuente).toContain("paymentProvider: formaAEnviar,");
-    expect(fuente).toContain("formaDePagoAEnviar(formaDePago, conTarjeta)");
+    expect(fuente).toContain("paymentProvider: PAGO_AL_RESERVAR,");
+    expect(fuente).not.toMatch(/"cash"/);
   });
 
   it("no ofrece ni consulta el saldo", () => {
