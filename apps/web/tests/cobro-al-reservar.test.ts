@@ -54,6 +54,9 @@ describe.each(Object.entries(PANTALLAS_QUE_RESERVAN))("%s", (_nombre, { ruta, en
     const fin = fuente.indexOf("</fieldset>", inicio);
     const dentro = fuente.slice(inicio + 1, fin);
     expect(dentro).toContain("<select");
+    // La fecha y el horario también: son lo que se reserva
+    expect(dentro).toContain('type="date"');
+    expect(dentro).toContain("<TimeSlotPicker");
     expect(dentro).toContain("<FormaDePagoCita");
     expect(dentro).toMatch(/type="submit"|onClick=\{\(\) => void handleSubmitBooking\(\)\}/);
     expect(dentro).not.toContain("<fieldset");
