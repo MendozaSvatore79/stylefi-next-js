@@ -60,7 +60,8 @@ describe.each(Object.entries(PANTALLAS_QUE_RESERVAN))("%s", (_nombre, { ruta, en
   });
 
   it("solo navega al enlace que pasó por urlDePagoSegura", () => {
-    expect(fuente).toContain("despuesDeReservar(cobro, payload)");
+    expect(fuente).toContain("despuesDeReservar(payload)");
+    expect(fuente).toContain("appointment?: { payment_status?: unknown } | null;");
     expect(fuente.match(/window\.location\.assign\(([^)]*)\)/g)?.every((l) => /siguiente\.url|\(url\)/.test(l))).toBe(true);
     expect(fuente).not.toMatch(/router\.(push|replace)\([^)]*checkoutUrl/);
   });

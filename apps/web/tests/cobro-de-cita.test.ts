@@ -160,23 +160,23 @@ describe("regresoDeStripe", () => {
 });
 
 describe("despuesDeReservar", () => {
-  it("con tarjeta y enlace de Stripe: a pagar", () => {
-    expect(despuesDeReservar("tarjeta", { checkoutUrl: "https://checkout.stripe.com/c/pay/cs_1" })).toEqual({
-      tipo: "ir-a-pagar",
-      url: "https://checkout.stripe.com/c/pay/cs_1",
-    });
+  const STRIPE = "https://checkout.stripe.com/c/pay/cs_1";
+  const porPagar = { appointment: { payment_status: "por-pagar" } };
+  it("con enlace de Stripe: a pagar (decide la respuesta, aunque la pantalla mostrara «sin costo»)", () => {
+    expect(despuesDeReservar({ ...porPagar, checkoutUrl: STRIPE })).toEqual({ tipo: "ir-a-pagar", url: STRIPE });
+    expect(despuesDeReservar({ checkoutUrl: STRIPE })).toEqual({ tipo: "ir-a-pagar", url: STRIPE });
   });
-  it("con tarjeta y sin enlace válido: no se navega", () => {
-    expect(despuesDeReservar("tarjeta", {})).toEqual({ tipo: "pago-sin-enlace" });
-    expect(despuesDeReservar("tarjeta", { checkoutUrl: "https://evil.example" })).toEqual({ tipo: "pago-sin-enlace" });
-    // Solo «sin costo» se da por reservada: cualquier otro caso espera el pago
-    expect(despuesDeReservar(null, {})).toEqual({ tipo: "pago-sin-enlace" });
-    expect(despuesDeReservar("bajo-el-minimo", {})).toEqual({ tipo: "pago-sin-enlace" });
+  it("por pagar sin enlace válido: no se navega", () => {
+    expect(despuesDeReservar(porPagar)).toEqual({ tipo: "pago-sin-enlace" });
+    expect(despuesDeReservar({ ...porPagar, checkoutUrl: "https://evil.example" })).toEqual({ tipo: "pago-sin-enlace" });
   });
-  it("sin costo: la cita ya quedó, aunque venga un enlace", () => {
-    expect(despuesDeReservar("sin-costo", { checkoutUrl: "https://checkout.stripe.com/c/pay/cs_1" })).toEqual({
-      tipo: "reservada",
-    });
+  it("sin cita en la respuesta: no se da por reservada", () => {
+    expect(despuesDeReservar({})).toEqual({ tipo: "pago-sin-enlace" });
+    expect(despuesDeReservar({ appointment: null })).toEqual({ tipo: "pago-sin-enlace" });
+  });
+  it("cita sin pago pendiente (sin costo): ya quedó reservada, aunque la pantalla esperara cobro", () => {
+    expect(despuesDeReservar({ appointment: { payment_status: null } })).toEqual({ tipo: "reservada" });
+    expect(despuesDeReservar({ appointment: {} })).toEqual({ tipo: "reservada" });
   });
 });
 

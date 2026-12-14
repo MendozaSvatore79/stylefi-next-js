@@ -288,10 +288,14 @@ export default function SalonModal({
         }),
       });
 
-      const payload = (await response.json()) as { error?: string; checkoutUrl?: unknown };
+      const payload = (await response.json()) as {
+        error?: string;
+        appointment?: { payment_status?: unknown } | null;
+        checkoutUrl?: unknown;
+      };
       if (!response.ok) throw new Error(payload.error ?? (en ? "Could not schedule appointment." : "No se pudo agendar la cita."));
 
-      const siguiente = despuesDeReservar(cobro, payload);
+      const siguiente = despuesDeReservar(payload);
       if (siguiente.tipo === "ir-a-pagar") {
         showToast({ type: "info", title: TEXTOS_MODAL.irAPagar[language], message: TEXTOS_MODAL.irAPagarMsg[language] });
         // Solo se navega a Stripe Checkout (urlDePagoSegura); el botón sigue deshabilitado hasta salir de la página

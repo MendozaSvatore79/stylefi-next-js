@@ -23,6 +23,7 @@ export const PAGO_AL_RESERVAR = "card";
  */
 export type CobroDelServicio = "tarjeta" | "sin-costo" | "bajo-el-minimo";
 
+/** Cómo se cobra un servicio de este precio al reservar (ver `CobroDelServicio`); null si el precio falta o no es válido. */
 export function cobroDelServicio(precio: number | string | null | undefined): CobroDelServicio | null {
   if (precio === null || precio === undefined || precio === "") return null;
   const monto = Number(precio);
@@ -165,16 +166,20 @@ export function regresoDeStripe(pago: string | null): "listo" | "cancelado" | nu
 }
 
 /**
- * Qué hacer con la respuesta de reservar: un servicio sin costo ya quedó reservado; si no, con enlace de pago válido se
- * va a Stripe, y sin enlace válido el apartado quedó en Mis citas para «Completar pago».
+ * Qué hacer con la respuesta de reservar. Decide lo que respondió el backend, no el precio que mostraba la pantalla (pudo
+ * cambiar mientras el cliente reservaba): con enlace de Stripe válido se va a pagar; si la cita quedó «por pagar» sin
+ * enlace válido, el apartado quedó en Mis citas para «Completar pago»; si la cita quedó sin pago pendiente (sin costo),
+ * ya está reservada. Una respuesta sin cita se trata como apartado sin enlace: se manda a Mis citas a revisar.
  */
-export function despuesDeReservar(
-  cobro: CobroDelServicio | null,
-  respuesta: { checkoutUrl?: unknown },
-): { tipo: "ir-a-pagar"; url: string } | { tipo: "pago-sin-enlace" } | { tipo: "reservada" } {
-  if (cobro === "sin-costo") return { tipo: "reservada" };
+export function despuesDeReservar(respuesta: {
+  appointment?: { payment_status?: unknown } | null;
+  checkoutUrl?: unknown;
+}): { tipo: "ir-a-pagar"; url: string } | { tipo: "pago-sin-enlace" } | { tipo: "reservada" } {
   const url = urlDePagoSegura(respuesta.checkoutUrl);
-  return url ? { tipo: "ir-a-pagar", url } : { tipo: "pago-sin-enlace" };
+  if (url) return { tipo: "ir-a-pagar", url };
+  const cita = respuesta.appointment;
+  if (!cita || typeof cita !== "object" || cita.payment_status === "por-pagar") return { tipo: "pago-sin-enlace" };
+  return { tipo: "reservada" };
 }
 
 /**
