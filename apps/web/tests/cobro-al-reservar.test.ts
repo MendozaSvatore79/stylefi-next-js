@@ -146,11 +146,18 @@ describe("bloque de forma de pago (solo tarjeta)", () => {
   });
 });
 
-describe("términos (texto aprobado por Eric el 2026-12-02)", () => {
+describe("términos (pagos: texto aprobado por Eric el 2026-12-12; reembolsos: el del 2026-12-02)", () => {
   const terminos = leer("app/terms-of-service/page.tsx");
 
+  it("solo tarjeta: la cita se confirma al recibir el pago, que pasa por STYLEHUB al negocio; sin pago en el establecimiento", () => {
+    expect(terminos).toContain("La cita se confirma cuando recibimos tu pago con tarjeta.");
+    expect(terminos).toContain(
+      "Las citas se pagan con tarjeta al reservar. El pago lo procesa Stripe a través de STYLEHUB, que lo transfiere al negocio.",
+    );
+    expect(terminos).not.toMatch(/en el establecimiento|llega directo al negocio|En ambos casos/);
+  });
+
   it("explican el apartado, la regla de 24 horas y el reembolso cuando cancela el negocio", () => {
-    expect(terminos).toContain("Si pagas con tarjeta, se confirma cuando recibimos tu pago.");
     expect(terminos).toContain("apartamos tu horario 30 minutos");
     expect(terminos).toContain(
       "Si pagaste con tarjeta y cancelas con 24 horas o más de anticipación, te devolvemos el importe completo a la misma tarjeta; con menos de 24 horas no hay reembolso.",
