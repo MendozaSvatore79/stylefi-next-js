@@ -34,15 +34,15 @@ import {
   avisoAntesDeCancelar,
   avisoDeCambioDeEstilista,
   avisoTrasCancelar,
+  cobroDelServicio,
   despuesDeReservar,
   etiquetaDelPago,
-  formaDePagoAEnviar,
+  PAGO_AL_RESERVAR,
   regresoDeStripe,
-  tarjetaDisponible,
+  sePuedeReservar,
   urlDePagoSegura,
-  type FormaDePago,
 } from "@/lib/cobro-de-cita";
-import { useEfectivoAlVolver } from "@/lib/efectivo-al-volver";
+import { useTerminarEnvioAlVolver } from "@/lib/al-volver-de-stripe";
 import { useLanguage } from "@/lib/language-context";
 import { esReservable } from "@/lib/salon-reservable";
 import {
@@ -140,8 +140,7 @@ export default function ClienteCitasPage() {
   const [isClearingPastHistory, setIsClearingPastHistory] = useState(false);
   const [confirmAction, setConfirmAction] = useState<AccionConfirmacion | null>(null);
   // Efectivo por omisión (decisión del 2026-12-02); la tarjeta se elige a propósito
-  const [formaDePago, setFormaDePago] = useState<FormaDePago>("cash");
-  useEfectivoAlVolver(setFormaDePago, setIsSubmitting);
+  useTerminarEnvioAlVolver(setIsSubmitting);
   const [pagandoId, setPagandoId] = useState<string | null>(null);
 
   const [form, setForm] = useState({
@@ -498,6 +497,7 @@ export default function ClienteCitasPage() {
       showToast({ type: "error", title: copy.completeAppointment, message: copy.selectBusinessServiceDate });
       return;
     }
+    if (!reservaPosible) return;
 
     setIsSubmitting(true);
     try {
@@ -510,18 +510,20 @@ export default function ClienteCitasPage() {
           branchId: sucursalDelServicio(services, form.serviceId),
           stylistId: form.stylistId,
           scheduledAt: form.scheduledAt,
-          // Efectivo, o tarjeta si el salón la acepta y el cliente la eligió (decisión del 2026-12-02)
-          paymentProvider: formaAEnviar,
+          // Solo con tarjeta (decisión de Eric, 2026-12-12)
+          paymentProvider: PAGO_AL_RESERVAR,
           notes: form.notes,
         }),
       });
 
-      const payload = (await response.json()) as { error?: string; checkoutUrl?: unknown };
+      const payload = (await response.json()) as {
+        error?: string;
+        appointment?: { payment_status?: unknown } | null;
+        checkoutUrl?: unknown;
+      };
       if (!response.ok) throw new Error(payload.error ?? copy.scheduleErrorMsg);
 
-      const siguiente = despuesDeReservar(formaAEnviar, payload);
-      // La próxima reserva empieza otra vez en efectivo, también si vuelve de Stripe con «Atrás» (página restaurada)
-      setFormaDePago("cash");
+      const siguiente = despuesDeReservar(payload);
       if (siguiente.tipo === "ir-a-pagar") {
         showToast({
           type: "info",
@@ -569,11 +571,9 @@ export default function ClienteCitasPage() {
   const hasHistory = appointments.some((item) => esDelHistorial(item));
   const negocioElegido = businesses.find((b) => b.id === form.businessUserId);
   const aceptaTarjeta = negocioElegido?.acepta_tarjeta === true;
-  const conTarjeta = tarjetaDisponible(aceptaTarjeta, form.serviceId ? form.totalAmount : null);
-  const formaAEnviar = formaDePagoAEnviar(formaDePago, conTarjeta);
-  // Si el servicio deja la tarjeta fuera (mínimo, otro salón), la elección vuelve a efectivo de verdad: así no
-  // reaparece marcada la tarjeta al volver a un servicio que sí llega al mínimo
-  if (!conTarjeta && formaDePago !== "cash") setFormaDePago("cash");
+  // Solo se paga con tarjeta: sin Stripe en el salón o con un servicio bajo el mínimo, no se puede mandar la reserva
+  const cobro = cobroDelServicio(form.serviceId ? form.totalAmount : null);
+  const reservaPosible = sePuedeReservar(aceptaTarjeta, cobro);
   const citaPorCancelar =
     confirmAction?.tipo === "cancelar" ? appointments.find((a) => a.id === confirmAction.appointmentId) : undefined;
 
@@ -710,15 +710,7 @@ export default function ClienteCitasPage() {
               </select>
             </Campo>
 
-            <FormaDePagoCita
-              aceptaTarjeta={aceptaTarjeta}
-              disponible={conTarjeta}
-              hayServicio={form.serviceId !== ""}
-              elegida={formaDePago}
-              onCambiar={setFormaDePago}
-              bloqueada={isSubmitting}
-              language={LANG}
-            />
+            <FormaDePagoCita aceptaTarjeta={aceptaTarjeta} cobro={cobro} language={LANG} />
 
             <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2.5 text-sm text-zinc-700" aria-live="polite">
               {!form.serviceId ? (
@@ -749,14 +741,14 @@ export default function ClienteCitasPage() {
 
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || !reservaPosible}
               className="inline-flex h-10 items-center justify-center rounded-lg bg-zinc-900 px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-zinc-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSubmitting
                 ? en
                   ? "Saving..."
                   : "Guardando..."
-                : formaAEnviar === "card"
+                : cobro === "tarjeta"
                   ? en
                     ? "Continue to payment"
                     : "Continuar al pago"

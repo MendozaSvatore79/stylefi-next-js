@@ -9,8 +9,8 @@ import { fechaLarga } from "@/components/legal-page-layout";
 const terminos = readFileSync(path.resolve(import.meta.dirname, "../app/terms-of-service/page.tsx"), "utf8");
 
 describe("términos: reservas y cancelaciones", () => {
-  it("la cita se confirma al reservar, con correo y recordatorio", () => {
-    expect(terminos).toContain("la cita queda confirmada de inmediato");
+  it("la cita se confirma al recibir el pago con tarjeta, con correo y recordatorio", () => {
+    expect(terminos).toContain("La cita se confirma cuando recibimos tu pago con tarjeta.");
     expect(terminos).toContain("recordatorio un día antes");
     expect(terminos).not.toContain("disponibilidad confirmada por el negocio");
   });
@@ -26,7 +26,7 @@ describe("términos: reservas y cancelaciones", () => {
   });
 
   it("la fecha de actualización es la de esta versión", () => {
-    expect(terminos).toContain('actualizado="2026-11-20"');
+    expect(terminos).toContain('actualizado="2026-12-12"');
     expect(fechaLarga("2026-11-20")).toBe("20 de noviembre de 2026");
     expect(fechaLarga("2026-11-18")).toBe("18 de noviembre de 2026");
   });

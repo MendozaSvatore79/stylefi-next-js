@@ -10,8 +10,9 @@ import TimeSlotPicker from "@/components/time-slot-picker";
 import { useToast } from "@/components/toast";
 import { fechaLocal } from "@stylefi/shared";
 import { api, urlArchivo } from "@/lib/api";
-import { despuesDeReservar, formaDePagoAEnviar, tarjetaDisponible, type FormaDePago } from "@/lib/cobro-de-cita";
-import { useEfectivoAlVolver } from "@/lib/efectivo-al-volver";
+import { cobroDelServicio, despuesDeReservar, PAGO_AL_RESERVAR, sePuedeReservar } from "@/lib/cobro-de-cita";
+import { useTerminarEnvioAlVolver } from "@/lib/al-volver-de-stripe";
+import type { MotivoNoReservable } from "@/lib/salon-reservable";
 import { useBloquearScrollDeFondo } from "@/lib/bloquear-scroll";
 import { horarioAnterior, leerHorario, resumenHorario } from "@/lib/horario";
 import { useLanguage } from "@/lib/language-context";
@@ -114,12 +115,13 @@ export default function SalonModal({
   businessId,
   initialBranchId = null,
   onClose,
-  reservable = true,
+  noReservable = null,
 }: {
   businessId: string;
   initialBranchId?: string | null;
   onClose: () => void;
-  reservable?: boolean;
+  /** Por qué no se puede reservar este salón (sin horarios o sin Stripe), o null si sí se puede. */
+  noReservable?: MotivoNoReservable | null;
 }) {
   const router = useRouter();
   const { status } = useSesion();
@@ -139,8 +141,7 @@ export default function SalonModal({
   const [bookingDate, setBookingDate] = useState("");
   const [bookingStep, setBookingStep] = useState<"details" | "payment">("details");
   // Efectivo por omisión (decisión del 2026-12-02); la tarjeta se elige a propósito
-  const [formaDePago, setFormaDePago] = useState<FormaDePago>("cash");
-  useEfectivoAlVolver(setFormaDePago, setIsBooking);
+  useTerminarEnvioAlVolver(setIsBooking);
   const [requiresAuth, setRequiresAuth] = useState(false);
   const paymentSectionRef = useRef<HTMLDivElement | null>(null);
   const bookingScrollRef = useRef<HTMLDivElement | null>(null);
@@ -259,17 +260,16 @@ export default function SalonModal({
   };
 
   const aceptaTarjeta = business?.acepta_tarjeta === true;
-  const conTarjeta = tarjetaDisponible(aceptaTarjeta, selectedService?.price);
-  const formaAEnviar = formaDePagoAEnviar(formaDePago, conTarjeta);
-  // Si el servicio deja la tarjeta fuera (mínimo, otro salón), la elección vuelve a efectivo de verdad: así no
-  // reaparece marcada la tarjeta al volver a un servicio que sí llega al mínimo
-  if (!conTarjeta && formaDePago !== "cash") setFormaDePago("cash");
+  // Solo se paga con tarjeta: sin Stripe en el salón o con un servicio bajo el mínimo, no se puede mandar la reserva
+  const cobro = cobroDelServicio(selectedService?.price);
+  const reservaPosible = sePuedeReservar(aceptaTarjeta, cobro);
 
   const handleSubmitBooking = async () => {
     if (!business || !selectedService || !bookingForm.scheduledAt) {
       showToast({ type: "error", title: t("modal.completeBooking"), message: t("modal.selectServiceDate") });
       return;
     }
+    if (!reservaPosible) return;
 
     setIsBooking(true);
     try {
@@ -281,19 +281,21 @@ export default function SalonModal({
           branchId: selectedBranchId,
           serviceId: selectedService.id,
           scheduledAt: bookingForm.scheduledAt,
-          // Efectivo, o tarjeta si el salón la acepta y el cliente la eligió (decisión del 2026-12-02)
-          paymentProvider: formaAEnviar,
+          // Solo con tarjeta (decisión de Eric, 2026-12-12)
+          paymentProvider: PAGO_AL_RESERVAR,
           stylistId: bookingForm.stylistId || null,
           notes: bookingForm.notes || null,
         }),
       });
 
-      const payload = (await response.json()) as { error?: string; checkoutUrl?: unknown };
+      const payload = (await response.json()) as {
+        error?: string;
+        appointment?: { payment_status?: unknown } | null;
+        checkoutUrl?: unknown;
+      };
       if (!response.ok) throw new Error(payload.error ?? (en ? "Could not schedule appointment." : "No se pudo agendar la cita."));
 
-      const siguiente = despuesDeReservar(formaAEnviar, payload);
-      // La próxima reserva empieza otra vez en efectivo, también si vuelve de Stripe con «Atrás» (página restaurada)
-      setFormaDePago("cash");
+      const siguiente = despuesDeReservar(payload);
       if (siguiente.tipo === "ir-a-pagar") {
         showToast({ type: "info", title: TEXTOS_MODAL.irAPagar[language], message: TEXTOS_MODAL.irAPagarMsg[language] });
         // Solo se navega a Stripe Checkout (urlDePagoSegura); el botón sigue deshabilitado hasta salir de la página
@@ -620,7 +622,7 @@ export default function SalonModal({
                   >
                     {t("modal.closeButton")}
                   </button>
-                  {reservable ? (
+                  {noReservable === null ? (
                     <button
                       onClick={handleAgendar}
                       className="h-10 rounded-lg bg-zinc-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-zinc-800"
@@ -629,7 +631,7 @@ export default function SalonModal({
                     </button>
                   ) : (
                     <p role="status" className="flex items-center justify-center rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
-                      {t("salons.noScheduleDesc")}
+                      {noReservable === "sin-stripe" ? t("salons.noOnlineBooking") : t("salons.noScheduleDesc")}
                     </p>
                   )}
                 </div>
@@ -744,11 +746,7 @@ export default function SalonModal({
                         <p className="mb-2 text-right text-xs text-zinc-400">{TEXTOS_MODAL.ultimoPaso[language]}</p>
                         <FormaDePagoCita
                           aceptaTarjeta={aceptaTarjeta}
-                          disponible={conTarjeta}
-                          hayServicio={selectedService !== null}
-                          elegida={formaDePago}
-                          onCambiar={setFormaDePago}
-                          bloqueada={isBooking}
+                          cobro={cobro}
                           language={language === "en" ? "en" : "es"}
                         />
                       </>
@@ -782,12 +780,12 @@ export default function SalonModal({
                       <button
                         type="button"
                         onClick={() => void handleSubmitBooking()}
-                        disabled={isBooking}
+                        disabled={isBooking || !reservaPosible}
                         className="h-10 rounded-lg bg-zinc-900 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {isBooking
                           ? t("modal.booking")
-                          : formaAEnviar === "card"
+                          : cobro === "tarjeta"
                             ? TEXTOS_MODAL.continuarPago[language]
                             : t("modal.confirmBook")}
                       </button>

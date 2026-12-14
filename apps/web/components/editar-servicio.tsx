@@ -5,7 +5,8 @@ import { useState } from "react";
 import { useToast } from "@/components/toast";
 import { api } from "@/lib/api";
 import { leerJson } from "@/lib/ubicacion";
-import { DURACION_MAXIMA, DURACION_MINIMA, errorRango, errorTexto, errorUrl, LIMITES, PRECIO_MAXIMO, primerError } from "@/lib/validacion";
+import { MONTO_MINIMO_TARJETA } from "@/lib/cobro-de-cita";
+import { DURACION_MAXIMA, DURACION_MINIMA, errorPrecioDeServicio, errorRango, errorTexto, errorUrl, LIMITES, PRECIO_MAXIMO, primerError } from "@/lib/validacion";
 
 export type ServicioEditable = {
   id: string;
@@ -54,7 +55,7 @@ export default function EditarServicio({
   const cambiar = (k: keyof typeof form) => (event: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: event.target.value }));
 
   const guardar = async () => {
-    // Datos viejos sin tocar se aceptan como en el backend
+    // Datos viejos sin tocar se aceptan como en el backend, salvo el precio
     const sinCambio = (k: keyof typeof form, original: string) => form[k].trim() === original;
     const errorDeCampos = primerError(
       sinCambio("serviceName", servicio.service_name)
@@ -63,9 +64,8 @@ export default function EditarServicio({
       sinCambio("description", servicio.description ?? "")
         ? null
         : errorTexto(form.description, { es: "La descripción", en: "The description" }, LIMITES.descripcion, idioma, { multilinea: true }),
-      Number(form.price) === Number(servicio.price)
-        ? null
-        : errorRango(form.price, { es: "El precio", en: "The price" }, 0, PRECIO_MAXIMO, idioma, { obligatorio: true, minimoExclusivo: true }),
+      // El precio se valida siempre: un servicio viejo de menos de $10 no se puede reservar con tarjeta
+      errorPrecioDeServicio(form.price, idioma),
       Number(form.durationMinutes || 0) === (servicio.duration_minutes ?? 0)
         ? null
         : errorRango(form.durationMinutes, { es: "La duración", en: "The duration" }, DURACION_MINIMA, DURACION_MAXIMA, idioma, { entero: true }),
@@ -128,7 +128,7 @@ export default function EditarServicio({
         placeholder={en ? "Description" : "Descripción"}
       />
       <div className="grid gap-2 @sm:grid-cols-2">
-        <input className={campo} type="number" min="0.01" max={PRECIO_MAXIMO} step="0.01" value={form.price} onChange={cambiar("price")} placeholder={en ? "Price" : "Precio"} />
+        <input className={campo} type="number" min={MONTO_MINIMO_TARJETA} max={PRECIO_MAXIMO} step="0.01" value={form.price} onChange={cambiar("price")} placeholder={en ? "Price" : "Precio"} />
         <input
           className={campo}
           type="number"

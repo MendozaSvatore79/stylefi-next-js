@@ -1,10 +1,14 @@
 /** Validación de formularios y ruta activa del menú (escritas sin correr, regla de ahorro de Eric). */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { rutaActiva } from "@/lib/ruta-activa";
 import {
   errorCodigoPostal,
   errorCorreo,
+  errorPrecioDeServicio,
   errorRango,
   errorTelefono,
   errorTexto,
@@ -65,5 +69,48 @@ describe("ruta activa del menú", () => {
     expect(rutaActiva("/dashboard/negocio/estilistas", "/dashboard/negocio/estilistas", "/dashboard/negocio")).toBe(true);
     expect(rutaActiva("/dashboard/admin/soporte/1", "/dashboard/admin/soporte", "/dashboard/admin")).toBe(true);
     expect(rutaActiva("/dashboard/admin/soporte-x", "/dashboard/admin/soporte", "/dashboard/admin")).toBe(false);
+  });
+});
+
+describe("precio de un servicio: mínimo $10, el de cobrar con tarjeta (solo Stripe, 2026-12-12)", () => {
+  it("pide al menos $10 con el texto aprobado; vacío, inválido o sobre el máximo, como antes", () => {
+    expect(errorPrecioDeServicio("10", "es")).toBeNull();
+    expect(errorPrecioDeServicio("250.00", "en")).toBeNull();
+    expect(errorPrecioDeServicio("9.99", "es")).toBe("El precio debe ser de $10 o más: es el mínimo para cobrar con tarjeta.");
+    expect(errorPrecioDeServicio("0.5", "en")).toBe("The price must be $10 or more: it's the minimum for card payments.");
+    expect(errorPrecioDeServicio("", "es")).toBe("El precio es obligatorio.");
+    expect(errorPrecioDeServicio("0", "es")).toBe("El precio debe ser mayor a 0 y de máximo 100000.");
+    expect(errorPrecioDeServicio("100001", "es")).toBe("El precio debe ser mayor a 0 y de máximo 100000.");
+  });
+
+  it.each(["app/(con-sesion)/dashboard/negocio/servicios/page.tsx", "components/editar-servicio.tsx"])(
+    "%s valida con errorPrecioDeServicio y el campo no baja de $10",
+    (ruta) => {
+      const fuente = readFileSync(path.resolve(import.meta.dirname, "..", ruta), "utf8");
+      expect(fuente).toMatch(/errorPrecioDeServicio\(form\.price, \w+\)/);
+      expect(fuente).not.toMatch(/errorRango\(form\.price/);
+      expect(fuente).toMatch(/type="number"\s+min=\{MONTO_MINIMO_TARJETA\}\s+max=\{PRECIO_MAXIMO\}/);
+      // Con un error, el guardado se corta antes de llamar al API (el botón de editar no es submit: no lo frena el navegador)
+      expect(fuente).toMatch(/if \(errorDeCampos\) \{\s*(setError|showToast)\([^;]*\);\s*return;\s*\}[\s\S]*?await api\("\/api\/business\/services"/);
+      const corte = fuente.search(/if \(errorDeCampos\) \{\s*(setError|showToast)\([^;]*\);\s*return;\s*\}/);
+      const calculo = fuente.indexOf("const errorDeCampos = primerError(");
+      const llamada = fuente.indexOf("await api(\"/api/business/services\", {", calculo);
+      expect(calculo).toBeGreaterThan(0);
+      expect(corte).toBeGreaterThan(calculo);
+      expect(corte).toBeLessThan(llamada);
+    },
+  );
+
+  it("al editar, el precio se valida siempre, aunque no haya cambiado (un servicio viejo bajo $10 no se guarda)", () => {
+    const fuente = readFileSync(path.resolve(import.meta.dirname, "..", "components/editar-servicio.tsx"), "utf8");
+    expect(fuente).toMatch(/primerError\([\s\S]*?\n\s*errorPrecioDeServicio\(form\.price, idioma\),/);
+    expect(fuente).not.toMatch(/Number\(form\.price\) === Number\(servicio\.price\)/);
+  });
+
+  it("asignar la sucursal tampoco guarda un servicio de menos de $10", () => {
+    const fuente = readFileSync(path.resolve(import.meta.dirname, "..", "app/(con-sesion)/dashboard/negocio/servicios/page.tsx"), "utf8");
+    const inicio = fuente.indexOf("const asignarSucursal = async");
+    const cuerpo = fuente.slice(inicio, fuente.indexOf("const handleDelete", inicio));
+    expect(cuerpo).toMatch(/const errorDePrecio = errorPrecioDeServicio\(String\(service\.price\), language\);\s*if \(errorDePrecio\) \{[\s\S]*?return;\s*\}\s*try \{\s*const response = await api\(/);
   });
 });
