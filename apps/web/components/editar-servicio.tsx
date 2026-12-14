@@ -55,7 +55,7 @@ export default function EditarServicio({
   const cambiar = (k: keyof typeof form) => (event: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: event.target.value }));
 
   const guardar = async () => {
-    // Datos viejos sin tocar se aceptan como en el backend
+    // Datos viejos sin tocar se aceptan como en el backend, salvo el precio
     const sinCambio = (k: keyof typeof form, original: string) => form[k].trim() === original;
     const errorDeCampos = primerError(
       sinCambio("serviceName", servicio.service_name)
@@ -64,9 +64,8 @@ export default function EditarServicio({
       sinCambio("description", servicio.description ?? "")
         ? null
         : errorTexto(form.description, { es: "La descripción", en: "The description" }, LIMITES.descripcion, idioma, { multilinea: true }),
-      Number(form.price) === Number(servicio.price)
-        ? null
-        : errorPrecioDeServicio(form.price, idioma),
+      // El precio se valida siempre: un servicio viejo de menos de $10 no se puede reservar con tarjeta
+      errorPrecioDeServicio(form.price, idioma),
       Number(form.durationMinutes || 0) === (servicio.duration_minutes ?? 0)
         ? null
         : errorRango(form.durationMinutes, { es: "La duración", en: "The duration" }, DURACION_MINIMA, DURACION_MAXIMA, idioma, { entero: true }),

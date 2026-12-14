@@ -92,4 +92,17 @@ describe("precio de un servicio: mínimo $10, el de cobrar con tarjeta (solo Str
       expect(fuente).toMatch(/type="number"\s+min=\{MONTO_MINIMO_TARJETA\}\s+max=\{PRECIO_MAXIMO\}/);
     },
   );
+
+  it("al editar, el precio se valida siempre, aunque no haya cambiado (un servicio viejo bajo $10 no se guarda)", () => {
+    const fuente = readFileSync(path.resolve(import.meta.dirname, "..", "components/editar-servicio.tsx"), "utf8");
+    expect(fuente).toMatch(/primerError\([\s\S]*?\n\s*errorPrecioDeServicio\(form\.price, idioma\),/);
+    expect(fuente).not.toMatch(/Number\(form\.price\) === Number\(servicio\.price\)/);
+  });
+
+  it("asignar la sucursal tampoco guarda un servicio de menos de $10", () => {
+    const fuente = readFileSync(path.resolve(import.meta.dirname, "..", "app/(con-sesion)/dashboard/negocio/servicios/page.tsx"), "utf8");
+    const inicio = fuente.indexOf("const asignarSucursal = async");
+    const cuerpo = fuente.slice(inicio, fuente.indexOf("const handleDelete", inicio));
+    expect(cuerpo).toMatch(/const errorDePrecio = errorPrecioDeServicio\(String\(service\.price\), language\);\s*if \(errorDePrecio\) \{[\s\S]*?return;\s*\}\s*try \{\s*const response = await api\(/);
+  });
 });

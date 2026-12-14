@@ -163,6 +163,16 @@ export default function NegocioServiciosPage() {
   };
 
   const asignarSucursal = async (service: Service, branchId: string) => {
+    // Asignar la sucursal guarda el servicio completo: con un precio viejo de menos de $10, primero hay que editarlo
+    const errorDePrecio = errorPrecioDeServicio(String(service.price), language);
+    if (errorDePrecio) {
+      showToast({
+        type: "error",
+        title: en ? "Could not assign the branch" : "No se pudo asignar la sucursal",
+        message: `${errorDePrecio} ${en ? "Edit the service to change it." : "Edita el servicio para cambiarlo."}`,
+      });
+      return;
+    }
     try {
       const response = await api("/api/business/services", {
         method: "PUT",
