@@ -90,6 +90,14 @@ describe("precio de un servicio: mínimo $10, el de cobrar con tarjeta (solo Str
       expect(fuente).toMatch(/errorPrecioDeServicio\(form\.price, \w+\)/);
       expect(fuente).not.toMatch(/errorRango\(form\.price/);
       expect(fuente).toMatch(/type="number"\s+min=\{MONTO_MINIMO_TARJETA\}\s+max=\{PRECIO_MAXIMO\}/);
+      // Con un error, el guardado se corta antes de llamar al API (el botón de editar no es submit: no lo frena el navegador)
+      expect(fuente).toMatch(/if \(errorDeCampos\) \{\s*(setError|showToast)\([^;]*\);\s*return;\s*\}[\s\S]*?await api\("\/api\/business\/services"/);
+      const corte = fuente.search(/if \(errorDeCampos\) \{\s*(setError|showToast)\([^;]*\);\s*return;\s*\}/);
+      const calculo = fuente.indexOf("const errorDeCampos = primerError(");
+      const llamada = fuente.indexOf("await api(\"/api/business/services\", {", calculo);
+      expect(calculo).toBeGreaterThan(0);
+      expect(corte).toBeGreaterThan(calculo);
+      expect(corte).toBeLessThan(llamada);
     },
   );
 
