@@ -43,6 +43,7 @@ import {
   urlDePagoSegura,
 } from "@/lib/cobro-de-cita";
 import { useTerminarEnvioAlVolver } from "@/lib/al-volver-de-stripe";
+import { mensajeDeErrorAlReservar, seTerminaElIntento, useIntentoDeReserva } from "@/lib/intento-de-reserva";
 import { useLanguage } from "@/lib/language-context";
 import { esReservable } from "@/lib/salon-reservable";
 import {
@@ -141,6 +142,7 @@ export default function ClienteCitasPage() {
   const [confirmAction, setConfirmAction] = useState<AccionConfirmacion | null>(null);
   // Efectivo por omisión (decisión del 2026-12-02); la tarjeta se elige a propósito
   useTerminarEnvioAlVolver(setIsSubmitting);
+  const intento = useIntentoDeReserva();
   const [pagandoId, setPagandoId] = useState<string | null>(null);
 
   const [form, setForm] = useState({
@@ -513,6 +515,8 @@ export default function ClienteCitasPage() {
           // Solo con tarjeta (decisión de Eric, 2026-12-12)
           paymentProvider: PAGO_AL_RESERVAR,
           notes: form.notes,
+          // Se repite si la respuesta no llega: el backend no aparta dos veces
+          intentoId: intento.actual(),
         }),
       });
 
@@ -521,7 +525,10 @@ export default function ClienteCitasPage() {
         appointment?: { payment_status?: unknown } | null;
         checkoutUrl?: unknown;
       };
-      if (!response.ok) throw new Error(payload.error ?? copy.scheduleErrorMsg);
+      // Resuelto (2xx o 4xx): el siguiente envío es un intento nuevo; con 5xx se repite el mismo
+      if (seTerminaElIntento(response.status)) intento.terminar();
+      if (!response.ok)
+        throw new Error(payload.error ? mensajeDeErrorAlReservar(payload.error, language) : copy.scheduleErrorMsg);
 
       const siguiente = despuesDeReservar(payload);
       if (siguiente.tipo === "ir-a-pagar") {

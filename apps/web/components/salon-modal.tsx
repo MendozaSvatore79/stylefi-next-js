@@ -12,6 +12,7 @@ import { fechaLocal } from "@stylefi/shared";
 import { api, urlArchivo } from "@/lib/api";
 import { cobroDelServicio, despuesDeReservar, PAGO_AL_RESERVAR, sePuedeReservar } from "@/lib/cobro-de-cita";
 import { useTerminarEnvioAlVolver } from "@/lib/al-volver-de-stripe";
+import { mensajeDeErrorAlReservar, seTerminaElIntento, useIntentoDeReserva } from "@/lib/intento-de-reserva";
 import type { MotivoNoReservable } from "@/lib/salon-reservable";
 import { useBloquearScrollDeFondo } from "@/lib/bloquear-scroll";
 import { horarioAnterior, leerHorario, resumenHorario } from "@/lib/horario";
@@ -142,6 +143,7 @@ export default function SalonModal({
   const [bookingStep, setBookingStep] = useState<"details" | "payment">("details");
   // Efectivo por omisión (decisión del 2026-12-02); la tarjeta se elige a propósito
   useTerminarEnvioAlVolver(setIsBooking);
+  const intento = useIntentoDeReserva();
   const [requiresAuth, setRequiresAuth] = useState(false);
   const paymentSectionRef = useRef<HTMLDivElement | null>(null);
   const bookingScrollRef = useRef<HTMLDivElement | null>(null);
@@ -285,6 +287,8 @@ export default function SalonModal({
           paymentProvider: PAGO_AL_RESERVAR,
           stylistId: bookingForm.stylistId || null,
           notes: bookingForm.notes || null,
+          // Se repite si la respuesta no llega: el backend no aparta dos veces
+          intentoId: intento.actual(),
         }),
       });
 
@@ -293,7 +297,16 @@ export default function SalonModal({
         appointment?: { payment_status?: unknown } | null;
         checkoutUrl?: unknown;
       };
-      if (!response.ok) throw new Error(payload.error ?? (en ? "Could not schedule appointment." : "No se pudo agendar la cita."));
+      // Resuelto (2xx o 4xx): el siguiente envío es un intento nuevo; con 5xx se repite el mismo
+      if (seTerminaElIntento(response.status)) intento.terminar();
+      if (!response.ok)
+        throw new Error(
+          payload.error
+            ? mensajeDeErrorAlReservar(payload.error, language)
+            : en
+              ? "Could not schedule appointment."
+              : "No se pudo agendar la cita.",
+        );
 
       const siguiente = despuesDeReservar(payload);
       if (siguiente.tipo === "ir-a-pagar") {
