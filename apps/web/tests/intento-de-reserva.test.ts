@@ -49,6 +49,17 @@ describe("seTerminaElIntento", () => {
   });
 });
 
+describe("useIntentoDeReserva", () => {
+  const lib = leer("lib/intento-de-reserva.ts");
+  it("es el mismo objeto en cada render: se crea una sola vez con el inicializador de useState", () => {
+    expect(lib).toMatch(
+      /export function useIntentoDeReserva\(\): IntentoDeReserva \{\n {2}const \[intento\] = useState\(\(\) => new IntentoDeReserva\(\)\);\n {2}return intento;\n\}/,
+    );
+    // Ni la librería ni las pantallas crean otro fuera del hook
+    expect(lib.match(/new IntentoDeReserva\(/g)).toHaveLength(1);
+  });
+});
+
 describe("mensajeDeErrorAlReservar", () => {
   // Los mismos textos que RESERVA_EN_PROCESO e INTENTO_TERMINADO del backend (citas-cliente.controller.ts)
   const EN_PROCESO = "Ya tienes una reserva en proceso. Revísala en Mis citas.";
@@ -88,6 +99,10 @@ describe.each([
     expect(envio).toMatch(/body: JSON\.stringify\(\{[\s\S]*?\n\s+intentoId: intento\.actual\(\),\n\s+\}\),/);
   });
 
+  it("no crea su propio intento: usa el del hook", () => {
+    expect(fuente).not.toContain("new IntentoDeReserva(");
+  });
+
   it("el intento termina solo cuando la respuesta se pudo leer y la resuelve, antes de revisar si fue un error", () => {
     const leida = envio.indexOf("await response.json()");
     const termina = envio.indexOf("if (seTerminaElIntento(response.status)) intento.terminar();");
@@ -99,7 +114,11 @@ describe.each([
     expect(fuente.match(/intento\.terminar\(\)/g)).toHaveLength(1);
   });
 
-  it("el error del backend se muestra en el idioma de la persona", () => {
-    expect(envio).toContain("mensajeDeErrorAlReservar(payload.error, language)");
+  it("el error que se muestra es el traducido, no el del backend tal cual", () => {
+    // El Error que llega al toast se construye con lo que devuelve la traducción
+    expect(envio).toMatch(
+      /if \(!response\.ok\)\s*throw new Error\(\s*payload\.error\s*\?\s*mensajeDeErrorAlReservar\(payload\.error, language\)\s*:/,
+    );
+    expect(envio).not.toMatch(/new Error\(payload\.error \?\?/);
   });
 });
