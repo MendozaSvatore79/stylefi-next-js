@@ -43,7 +43,7 @@ import {
   urlDePagoSegura,
 } from "@/lib/cobro-de-cita";
 import { useTerminarEnvioAlVolver } from "@/lib/al-volver-de-stripe";
-import { mensajeDeErrorAlReservar, useIntentoDeReserva } from "@/lib/intento-de-reserva";
+import { mensajeDeErrorAlReservar, seTerminaElIntento, useIntentoDeReserva } from "@/lib/intento-de-reserva";
 import { useLanguage } from "@/lib/language-context";
 import { esReservable } from "@/lib/salon-reservable";
 import {
@@ -525,8 +525,8 @@ export default function ClienteCitasPage() {
         appointment?: { payment_status?: unknown } | null;
         checkoutUrl?: unknown;
       };
-      // El backend contestó: el siguiente envío es un intento nuevo
-      intento.terminar();
+      // Resuelto (2xx o 4xx): el siguiente envío es un intento nuevo; con 5xx se repite el mismo
+      if (seTerminaElIntento(response.status)) intento.terminar();
       if (!response.ok)
         throw new Error(payload.error ? mensajeDeErrorAlReservar(payload.error, language) : copy.scheduleErrorMsg);
 

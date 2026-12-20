@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { IntentoDeReserva, mensajeDeErrorAlReservar } from "@/lib/intento-de-reserva";
+import { IntentoDeReserva, mensajeDeErrorAlReservar, seTerminaElIntento } from "@/lib/intento-de-reserva";
 
 /**
  * Intento de reserva (decisión de Eric, 2026-12-14): el mismo id se repite hasta que el backend contesta, para que un
@@ -37,6 +37,15 @@ describe("IntentoDeReserva", () => {
     expect(primero).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     intento.terminar();
     expect(intento.actual()).not.toBe(primero);
+  });
+});
+
+describe("seTerminaElIntento", () => {
+  it.each([200, 201, 400, 401, 404, 409, 422])("%i resuelve el intento: el siguiente envío es uno nuevo", (status) => {
+    expect(seTerminaElIntento(status)).toBe(true);
+  });
+  it.each([500, 502, 503, 504])("%i no: la cita pudo guardarse antes del error y el reintento repite el id", (status) => {
+    expect(seTerminaElIntento(status)).toBe(false);
   });
 });
 
@@ -79,9 +88,9 @@ describe.each([
     expect(envio).toMatch(/body: JSON\.stringify\(\{[\s\S]*?\n\s+intentoId: intento\.actual\(\),\n\s+\}\),/);
   });
 
-  it("el intento termina solo cuando la respuesta se pudo leer, antes de revisar si fue un error", () => {
+  it("el intento termina solo cuando la respuesta se pudo leer y la resuelve, antes de revisar si fue un error", () => {
     const leida = envio.indexOf("await response.json()");
-    const termina = envio.indexOf("intento.terminar();");
+    const termina = envio.indexOf("if (seTerminaElIntento(response.status)) intento.terminar();");
     const revisa = envio.indexOf("if (!response.ok)");
     expect(leida).toBeGreaterThan(0);
     expect(termina).toBeGreaterThan(leida);

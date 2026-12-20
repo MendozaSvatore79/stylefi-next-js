@@ -1,8 +1,9 @@
 /**
  * Intento de reserva (decisión de Eric, 2026-12-14; lo pidió Sourcery en el #104): cada intento lleva un id que el
  * backend usa para no apartar dos veces. Si la respuesta no llegó o no se pudo leer, el siguiente envío repite el mismo
- * id y el backend responde la cita que ya creó (o 409 si cambió el horario). En cuanto el backend contesta, el
- * siguiente envío es un intento nuevo.
+ * id y el backend responde la cita que ya creó (o 409 si cambió el horario). Cuando el backend contesta con éxito o con
+ * un error de la petición (4xx), el siguiente envío es un intento nuevo; con un error del servidor (5xx) se conserva,
+ * porque la cita pudo quedar guardada antes del error.
  */
 import { useState } from "react";
 
@@ -20,13 +21,21 @@ export class IntentoDeReserva {
     return this.id;
   }
 
-  /** El backend contestó (bien o con error): el siguiente envío es un intento nuevo. */
+  /** El intento quedó resuelto: el siguiente envío es un intento nuevo. */
   terminar(): void {
     this.id = null;
   }
 }
 
-/** Un intento por pantalla, que dura lo que la pantalla esté abierta. */
+/**
+ * Si una respuesta del backend resuelve el intento: sí con éxito (2xx) o con un error de la petición (4xx: no se guardó
+ * nada, o ya respondió por el intento); no con un error del servidor (5xx), que pudo llegar después de guardar la cita.
+ */
+export function seTerminaElIntento(status: number): boolean {
+  return status < 500;
+}
+
+/** Un intento por pantalla, que dura lo que la pantalla esté abierta (el mismo objeto en cada render). */
 export function useIntentoDeReserva(): IntentoDeReserva {
   const [intento] = useState(() => new IntentoDeReserva());
   return intento;

@@ -12,7 +12,7 @@ import { fechaLocal } from "@stylefi/shared";
 import { api, urlArchivo } from "@/lib/api";
 import { cobroDelServicio, despuesDeReservar, PAGO_AL_RESERVAR, sePuedeReservar } from "@/lib/cobro-de-cita";
 import { useTerminarEnvioAlVolver } from "@/lib/al-volver-de-stripe";
-import { mensajeDeErrorAlReservar, useIntentoDeReserva } from "@/lib/intento-de-reserva";
+import { mensajeDeErrorAlReservar, seTerminaElIntento, useIntentoDeReserva } from "@/lib/intento-de-reserva";
 import type { MotivoNoReservable } from "@/lib/salon-reservable";
 import { useBloquearScrollDeFondo } from "@/lib/bloquear-scroll";
 import { horarioAnterior, leerHorario, resumenHorario } from "@/lib/horario";
@@ -297,8 +297,8 @@ export default function SalonModal({
         appointment?: { payment_status?: unknown } | null;
         checkoutUrl?: unknown;
       };
-      // El backend contestó: el siguiente envío es un intento nuevo
-      intento.terminar();
+      // Resuelto (2xx o 4xx): el siguiente envío es un intento nuevo; con 5xx se repite el mismo
+      if (seTerminaElIntento(response.status)) intento.terminar();
       if (!response.ok)
         throw new Error(
           payload.error
