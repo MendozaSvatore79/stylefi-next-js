@@ -1,12 +1,8 @@
-import { MONTO_MINIMO_TARJETA } from "@/lib/cobro-de-cita";
-
 /**
- * Aviso de cómo se paga: en el salón por omisión y con tarjeta al reservar solo si el salón la acepta (decisiones del
- * 2026-12-01 y 2026-12-02; texto aprobado por Eric el 2026-12-12). No hay monedero ni tarjetas guardadas. Dice «si el
- * salón acepta tarjeta» para seguir siendo cierto con el cobro con tarjeta encendido o apagado, y da el mínimo que
- * pide `tarjetaDisponible`.
+ * Aviso de cómo se paga: solo con tarjeta al reservar, en Stripe (decisión de Eric, 2026-12-12; texto aprobado el
+ * mismo día). No hay pago en el salón, monedero ni tarjetas guardadas.
  */
 export const AVISO_PAGOS = {
-  es: `Pagas en el salón al terminar tu cita. Si el salón acepta tarjeta, también puedes pagar al reservar (servicios de $${MONTO_MINIMO_TARJETA} o más).`,
-  en: `You pay at the salon when your appointment ends. If the salon accepts card, you can also pay when you book (services of $${MONTO_MINIMO_TARJETA} or more).`,
+  es: "Pagas con tarjeta al reservar, de forma segura con Stripe. Si cancelas con 24 horas o más, te devolvemos todo.",
+  en: "You pay by card when you book, securely with Stripe. Cancel 24 hours or more ahead for a full refund.",
 };

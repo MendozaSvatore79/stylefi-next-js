@@ -4,78 +4,67 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Cobro con tarjeta al reservar (decisiones del 2026-12-01 y 2026-12-02), leyendo el fuente de las pantallas: el
- * efectivo es la opción por omisión, la tarjeta solo se ofrece si el salón la acepta y solo se navega a Stripe.
+ * Cobro al reservar, solo con tarjeta (decisión de Eric, 2026-12-12), leyendo el fuente de las pantallas: siempre se
+ * manda la tarjeta, solo se reserva en salones con Stripe y servicios que se pueden cobrar, y solo se navega a Stripe.
  */
 const leer = (archivo: string) => readFileSync(path.resolve(import.meta.dirname, "..", archivo), "utf8");
 
+/** Cada pantalla que reserva y el estado que se enciende mientras se envía la reserva. */
 const PANTALLAS_QUE_RESERVAN = {
-  "modal del salón": "components/salon-modal.tsx",
-  "Mis citas del cliente": "app/(con-sesion)/dashboard/cliente/citas/page.tsx",
+  "modal del salón": { ruta: "components/salon-modal.tsx", enviando: "isBooking" },
+  "Mis citas del cliente": { ruta: "app/(con-sesion)/dashboard/cliente/citas/page.tsx", enviando: "isSubmitting" },
 };
 
-describe.each(Object.entries(PANTALLAS_QUE_RESERVAN))("%s", (_nombre, ruta) => {
+describe.each(Object.entries(PANTALLAS_QUE_RESERVAN))("%s", (_nombre, { ruta, enviando }) => {
   const fuente = leer(ruta);
+  const setEnviando = `set${enviando[0].toUpperCase()}${enviando.slice(1)}`;
 
-  it("empieza con efectivo y ofrece tarjeta solo si el salón la acepta", () => {
-    expect(fuente).toContain('useState<FormaDePago>("cash")');
+  it("no hay efectivo que elegir: siempre se manda la tarjeta", () => {
+    expect(fuente).not.toMatch(/useState<FormaDePago>|formaDePagoAEnviar|setFormaDePago/);
+    expect(fuente).toContain("paymentProvider: PAGO_AL_RESERVAR,");
     expect(fuente).toMatch(/aceptaTarjeta = \w+\?\.acepta_tarjeta === true/);
+  });
+
+  it("calcula en cada render cómo se cobra el servicio y si se puede reservar", () => {
+    expect(fuente).toMatch(/\n {2}const cobro = cobroDelServicio\([^\n]+\);\n {2}const reservaPosible = sePuedeReservar\(aceptaTarjeta, cobro\);\n/);
     expect(fuente).toContain("<FormaDePagoCita");
+    expect(fuente).toMatch(/<FormaDePagoCita\s+aceptaTarjeta=\{aceptaTarjeta\}\s+cobro=\{cobro\}/);
   });
 
-  it("si la tarjeta queda fuera, la elección vuelve a efectivo (no reaparece al volver a un servicio que llega)", () => {
-    // En el cuerpo del componente, justo después de calcular lo que se manda (se ejecuta en cada render, no en un
-    // helper sin llamar ni en un comentario)
+  it("sin Stripe en el salón o con un servicio bajo el mínimo, no se puede mandar la reserva", () => {
+    expect(fuente).toContain(`disabled={${enviando} || !reservaPosible}`);
+    // Y aunque se llegara al envío, se corta antes de llamar al API
     expect(fuente).toMatch(
-      /\n {2}const formaAEnviar = formaDePagoAEnviar\(formaDePago, conTarjeta\);\n(?: {2}\/\/[^\n]*\n)* {2}if \(!conTarjeta && formaDePago !== "cash"\) setFormaDePago\("cash"\);\n/,
+      new RegExp(`if \\(!reservaPosible\\) return;\\s*${setEnviando}\\(true\\);\\s*try \\{\\s*const response = await api\\("/api/client/appointments"`),
     );
   });
 
-  it("después de reservar, la siguiente reserva empieza otra vez en efectivo (también al ir a pagar a Stripe)", () => {
-    // Justo después de una reserva aceptada y antes de cualquier rama: vale para Stripe, sin enlace y efectivo
-    expect(fuente).toMatch(
-      /const siguiente = despuesDeReservar\(formaAEnviar, payload\);\n(?:\s*\/\/[^\n]*\n)*\s*setFormaDePago\("cash"\);\n\s*if \(siguiente\.tipo === "ir-a-pagar"\) \{/,
-    );
+  it("el botón dice «Continuar al pago» solo si se cobra con tarjeta (sin costo, reserva directa)", () => {
+    expect(fuente).toMatch(/: cobro === "tarjeta"\s*\?/);
   });
 
-  it("al restaurar la página desde la caché del navegador (volver de Stripe con «Atrás»), vuelve a efectivo", () => {
-    // En el cuerpo del componente, junto al estado que reinicia (no en un helper sin llamar ni en un comentario)
-    const llamada = fuente.match(
-      /\n {2}const \[formaDePago, setFormaDePago\] = useState<FormaDePago>\("cash"\);\n {2}useEfectivoAlVolver\(setFormaDePago, (set\w+)\);\n/,
-    );
-    expect(llamada).not.toBeNull();
-    // Y termina el mismo envío que bloquea el formulario: si no, el botón de reservar seguiría desactivado
-    const estado = fuente.match(/<FormaDePagoCita[^>]*?\sbloqueada=\{(\w+)\}/)![1];
-    expect(llamada![1]).toBe(`set${estado[0].toUpperCase()}${estado.slice(1)}`);
+  it("al restaurar la página desde la caché del navegador (volver de Stripe con «Atrás»), termina el envío", () => {
+    expect(fuente).toContain(`\n  useTerminarEnvioAlVolver(${setEnviando});\n`);
   });
 
-  it("mientras se envía la reserva, la forma de pago no se puede cambiar (lo que se ve es lo que sale)", () => {
-    // El selector recibe el mismo estado que se enciende justo antes de mandar la reserva
-    const bloqueo = fuente.match(/<FormaDePagoCita[^>]*?\sbloqueada=\{(\w+)\}/);
-    expect(bloqueo).not.toBeNull();
-    const estado = bloqueo![1];
-    const encender = `set${estado[0].toUpperCase()}${estado.slice(1)}(true);`;
-    expect(fuente).toMatch(
-      new RegExp(`${encender.replace(/[()]/g, "\\$&")}\\s*try \\{\\s*const response = await api\\("/api/client/appointments"`),
-    );
-  });
-
-  it("mientras se envía la reserva, nada de lo que se mandó se puede cambiar (servicio, horario, pago)", () => {
-    // Un fieldset desactivado con el mismo estado envuelve los campos, el selector de pago y el botón de enviar: si el
-    // cliente cambiara de servicio, la pantalla mostraría otra forma de pago que la que salió
-    const estado = fuente.match(/<FormaDePagoCita[^>]*?\sbloqueada=\{(\w+)\}/)![1];
-    const inicio = fuente.indexOf(`<fieldset disabled={${estado}}`);
+  it("mientras se envía la reserva, nada de lo que se mandó se puede cambiar (servicio, horario)", () => {
+    // Un fieldset desactivado con el estado del envío envuelve los campos, el bloque de pago y el botón de enviar
+    const inicio = fuente.indexOf(`<fieldset disabled={${enviando}}`);
     expect(inicio).toBeGreaterThan(0);
     const fin = fuente.indexOf("</fieldset>", inicio);
     const dentro = fuente.slice(inicio + 1, fin);
     expect(dentro).toContain("<select");
+    // La fecha y el horario también: son lo que se reserva
+    expect(dentro).toContain('type="date"');
+    expect(dentro).toContain("<TimeSlotPicker");
     expect(dentro).toContain("<FormaDePagoCita");
     expect(dentro).toMatch(/type="submit"|onClick=\{\(\) => void handleSubmitBooking\(\)\}/);
     expect(dentro).not.toContain("<fieldset");
   });
 
   it("solo navega al enlace que pasó por urlDePagoSegura", () => {
-    expect(fuente).toContain("despuesDeReservar(formaAEnviar, payload)");
+    expect(fuente).toContain("despuesDeReservar(payload)");
+    expect(fuente).toContain("appointment?: { payment_status?: unknown } | null;");
     expect(fuente.match(/window\.location\.assign\(([^)]*)\)/g)?.every((l) => /siguiente\.url|\(url\)/.test(l))).toBe(true);
     expect(fuente).not.toMatch(/router\.(push|replace)\([^)]*checkoutUrl/);
   });
@@ -114,12 +103,12 @@ describe("Mis citas", () => {
   });
 });
 
-describe("efectivo al volver a la página (useEfectivoAlVolver)", () => {
-  const fuente = leer("lib/efectivo-al-volver.ts");
+describe("al volver de Stripe con «Atrás» (useTerminarEnvioAlVolver)", () => {
+  const fuente = leer("lib/al-volver-de-stripe.ts");
 
-  it("escucha pageshow y, solo si la página viene de la caché, vuelve a efectivo y termina el envío", () => {
+  it("escucha pageshow y, solo si la página viene de la caché, termina el envío", () => {
     expect(fuente).toContain('window.addEventListener("pageshow", alMostrar);');
-    expect(fuente).toMatch(/if \(!evento\.persisted\) return;\n\s*setFormaDePago\("cash"\);\n\s*setEnviando\(false\);/);
+    expect(fuente).toMatch(/if \(!evento\.persisted\) return;\n\s*setEnviando\(false\);/);
     expect(fuente).toContain('return () => window.removeEventListener("pageshow", alMostrar);');
   });
 });
@@ -140,35 +129,39 @@ describe("modal del salón: «Volver» mientras se envía la reserva", () => {
   });
 });
 
-describe("selector de forma de pago", () => {
+describe("bloque de forma de pago (solo tarjeta)", () => {
   const fuente = leer("components/forma-de-pago.tsx");
 
-  it("marca lo que de verdad se manda: si la tarjeta deja de estar disponible, queda el efectivo", () => {
-    expect(fuente).toContain("const enviada = formaDePagoAEnviar(elegida, disponible);");
-    expect(fuente).toContain("const marcada = enviada === valor;");
-    expect(fuente).toContain("disabled={!activa}");
+  it("no ofrece efectivo ni nada que elegir", () => {
+    expect(fuente).not.toMatch(/cash|efectivo|En el salón|At the salon|type="radio"/);
   });
 
-  it("la política de reembolsos solo se muestra con la tarjeta marcada (con efectivo no hay pago que devolver)", () => {
-    expect(fuente).toContain('enviada === "card" ? TEXTOS.politica[language] : null');
-    expect(fuente).not.toContain(": TEXTOS.politica[language]}</p>");
+  it("sin Stripe en el salón o bajo el mínimo explica por qué no se puede reservar; en $0 dice «Sin costo»", () => {
+    expect(fuente).toContain(
+      'const aviso = !aceptaTarjeta ? TEXTOS.sinStripe[language] : cobro === "bajo-el-minimo" ? TEXTOS.bajoElMinimo[language] : null;',
+    );
+    expect(fuente).toMatch(/: cobro === "sin-costo" \? \(\s*<p[^>]*>\s*\{TEXTOS\.sinCosto\[language\]\}/);
   });
 
-  it("bloqueada desactiva las dos opciones", () => {
-    expect(fuente).toContain("bloqueada: boolean;");
-    expect(fuente).toContain("<fieldset disabled={bloqueada}>");
-  });
-
-  it("sin tarjeta en el salón muestra solo el pago en el salón", () => {
-    expect(fuente).toMatch(/if \(!aceptaTarjeta\) \{\s+return \(/);
+  it("con tarjeta muestra el pago en Stripe, el apartado y la política de reembolsos", () => {
+    expect(fuente).toContain("{TEXTOS.tarjeta[language]}");
+    expect(fuente).toContain("{TEXTOS.tarjetaDetalle[language]}");
+    expect(fuente).toContain("{TEXTOS.politica[language]}");
   });
 });
 
-describe("términos (texto aprobado por Eric el 2026-12-02)", () => {
+describe("términos (pagos: texto aprobado por Eric el 2026-12-12; reembolsos: el del 2026-12-02)", () => {
   const terminos = leer("app/terms-of-service/page.tsx");
 
+  it("solo tarjeta: la cita se confirma al recibir el pago, que pasa por STYLEHUB al negocio; sin pago en el establecimiento", () => {
+    expect(terminos).toContain("La cita se confirma cuando recibimos tu pago con tarjeta.");
+    expect(terminos).toContain(
+      "Las citas se pagan con tarjeta al reservar. El pago lo procesa Stripe a través de STYLEHUB, que lo transfiere al negocio.",
+    );
+    expect(terminos).not.toMatch(/en el establecimiento|llega directo al negocio|En ambos casos/);
+  });
+
   it("explican el apartado, la regla de 24 horas y el reembolso cuando cancela el negocio", () => {
-    expect(terminos).toContain("Si pagas con tarjeta, se confirma cuando recibimos tu pago.");
     expect(terminos).toContain("apartamos tu horario 30 minutos");
     expect(terminos).toContain(
       "Si pagaste con tarjeta y cancelas con 24 horas o más de anticipación, te devolvemos el importe completo a la misma tarjeta; con menos de 24 horas no hay reembolso.",

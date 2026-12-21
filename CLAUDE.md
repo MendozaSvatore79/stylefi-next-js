@@ -51,31 +51,37 @@ Reservas para salones de belleza. Este repo es el front. El API vive en el repo 
 - El idioma se guarda en el navegador (`lib/idioma-guardado.ts`). El servidor siempre usa el idioma por omisión.
 
 ## Pagos
-- Modelo (decisiones de producto del 2026-12-01 y 2026-12-02): **efectivo en el salón** y **tarjeta con Stripe**.
-  El monedero se retiró: no hay saldo, recargas ni tarjetas guardadas, ni retiros por CLABE.
-- La tarjeta es Stripe Checkout con **cargo directo en la cuenta Connect Express del salón**: el dinero llega al
-  salón, no a StyleFi. Comisión en el backend (`STYLEFI_COMISION_PORCENTAJE`, 0 al lanzar).
-- Dos interruptores del backend. El front no los enciende, solo lee lo que responde (al 2026-12-12 el cobro con tarjeta
-  está encendido en producción: un salón del catálogo tiene `acepta_tarjeta`):
+- Modelo (decisión de producto del 2026-12-12): **solo tarjeta con Stripe** al reservar. No hay pago en el salón.
+  El monedero se retiró (2026-12-01): no hay saldo, recargas ni tarjetas guardadas, ni retiros por CLABE.
+- Stripe Checkout con **cargo con destino** y cuentas **Connect Express** de los salones: el cobro pasa por la cuenta
+  de StyleFi y se transfiere al salón (Stripe no permite cargos directos con Express en plataformas nuevas). El backend
+  lo implementa y fija la comisión; el front no decide montos.
+- Dos interruptores del backend. El front no los enciende, solo lee lo que responde:
   - `STRIPE_CONNECT_ACTIVO`: el salón ve «Cobros con tarjeta» en Configuración → Facturación
-    (`components/cobros-con-tarjeta.tsx`, `GET /business/cobros-en-linea`);
+    (`components/cobros-con-tarjeta.tsx`, `GET /business/cobros-en-linea`) y hace su alta en Stripe;
   - `COBRO_CON_TARJETA_ACTIVO`: el cliente puede pagar al reservar si el salón tiene su cuenta activa
     (`acepta_tarjeta` en el catálogo).
+- Qué salón se puede reservar (`lib/salon-reservable.ts`, `motivoNoReservable`): con horarios y con `acepta_tarjeta`.
+  Sin Stripe se muestra «Este salón aún no recibe reservas en línea» y no se ofrece reservar.
 - Al reservar (`lib/cobro-de-cita.ts`, `components/forma-de-pago.tsx`):
-  - efectivo por omisión; tarjeta solo con `acepta_tarjeta` y servicios de $10 o más;
+  - siempre se manda `PAGO_AL_RESERVAR` (`"card"`); no hay nada que elegir;
+  - `cobroDelServicio`: tarjeta desde $10 (`MONTO_MINIMO_TARJETA`), «Sin costo» en $0 (el backend la confirma sin
+    cobro), y entre $0.01 y $9.99 no se puede reservar en línea;
+  - el precio de un servicio nuevo o editado debe ser de $10 o más (`errorPrecioDeServicio`);
   - solo se navega a `https://checkout.stripe.com` (`urlDePagoSegura`); nunca a otra URL que mande el API.
 - Reembolsos (la misma regla que el backend, `reembolsoAlCancelar`):
   - si cancela el cliente con 24 horas o más (y dentro del plazo fijado al pagar), reembolso completo;
   - con menos de 24 horas, sin reembolso;
   - si cancela el negocio, o si le cambió el estilista por una ausencia, reembolso completo.
-- El inicio del cliente muestra siempre `AVISO_PAGOS` (`lib/pagos-en-linea.ts`): en el salón por omisión y con tarjeta
-  solo si el salón la acepta. Los textos de pago del inicio y de la guía dicen lo mismo, sin prometer la tarjeta.
+- El inicio del cliente muestra siempre `AVISO_PAGOS` (`lib/pagos-en-linea.ts`). Los textos de pago del inicio, de la
+  guía y de los Términos dicen que se paga con tarjeta al reservar (textos aprobados el 2026-12-12).
 - El RFC del negocio es **opcional** y no condiciona los cobros con tarjeta: Stripe lo pide en su alta.
-- No encender cobros ni cambiar estas reglas sin decisión explícita de producto.
-- Pendiente antes de encender el cobro (revisar con contador y abogado; venía del #75):
+- No cambiar estas reglas sin decisión explícita de producto.
+- Pendiente (revisar con contador y abogado; venía del #75):
   - retenciones de plataformas digitales (LIVA 18-J, LISR 113-A a 113-D) y CFDI de retenciones, ahora con el
-    cobro directo en la cuenta del salón;
+    cobro pasando por la cuenta de StyleFi (cargo con destino);
   - obligaciones informativas ante el SAT;
+  - el texto de pagos de los Términos (2026-12-12);
   - validar el RFC contra el nombre del negocio, no solo su formato.
 
 ## Datos y API
